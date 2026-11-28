@@ -99,8 +99,9 @@ function cmd(c, local) {
   if (r?.ok !== false) NETM.send(c);
   return r;
 }
-const doOrder = (ids, o) => cmd({ k: 'order', ids, cmd: o }, () => order(G, ids, o));
-const doBuild = (worker, what, x, y) => cmd({ k: 'build', worker, what, x, y }, () => orderBuild(G, worker, what, x, y));
+const doOrder = (ids, o, q = false) => cmd({ k: 'order', ids, cmd: o, q }, () => order(G, ids, o, q));
+// (workers: one id, or several: the first pays and lays it, the rest help build it; q: Shift, queue it)
+const doBuild = (workers, what, x, y, q = false) => { const ws = [].concat(workers); return cmd({ k: 'build', workers: ws, what, x, y, q }, () => orderBuild(G, ws, what, x, y, q)); };
 const doResume = (ids, site) => cmd({ k: 'resume', ids, site }, () => orderResume(G, ids, site));
 const doQueue = (yard, type) => cmd({ k: 'queue', yard, type }, () => queueUnit(G, yard, type));
 const doCancel = (yard, i) => cmd({ k: 'cancel', yard, i }, () => cancelQueue(G, yard, i));
@@ -143,16 +144,19 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousedown', e => {
   const p = world(e);
   if (e.button === 1) { mid = { x: e.clientX, y: e.clientY, cam: { ...V.cam } }; e.preventDefault(); return; }
-  if (e.button === 2) { if (V.place || V.aim || V.amove) { V.place = V.aim = null; V.amove = false; hud(true); return; } return rightClick(p, e); }
+  if (e.button === 2) { if (V.place || V.aim || V.amove) { V.place = V.aim = null; V.amove = false; hud(true); return; } return rightClick(p, e.shiftKey); }
   if (V.place) return placeAt(p, e.shiftKey);
   if (V.aim) return aimAt(p, e.shiftKey);
   if (V.amove) {
     V.amove = false; const us = myUnits().filter(u => UNITS[u.type].weapons.length).map(u => u.id);
-    const t = entityAt(p); if (t && !mine(t) && t.team !== V.me) doOrder(us, { type: 'attack', target: t.id }); else doOrder(us, { type: 'amove', x: p.x, y: p.y });
+    const t = entityAt(p); if (t && !mine(t) && t.team !== V.me) doOrder(us, { type: 'attack', target: t.id }, e.shiftKey); else doOrder(us, { type: 'amove', x: p.x, y: p.y }, e.shiftKey);
+    if (e.shiftKey) { V.amove = true; V.shiftPlace = true; } // (Shift: keep adding attack-move checkpoints)
     ping(p, '#ff8a7a'); hud(true); return;
   }
   V.box = { x0: p.sx, y0: p.sy, x1: p.sx, y1: p.sy, add: e.shiftKey };
 });
+// letting go of Shift after queueing builds or attack-moves: done placing
+window.addEventListener('keyup', e => { if (e.key === 'Shift' && V.shiftPlace) { V.shiftPlace = false; V.place = null; V.amove = false; V.card = 'main'; hud(true); } });
 window.addEventListener('mousemove', e => {
   V.client = { x: e.clientX, y: e.clientY };
   if (e.target !== cv && !V.box && !mid) { V.mouse = null; V.screen = null; return; }
@@ -190,9 +194,17 @@ cv.addEventListener('wheel', e => {
   V.cam.x = p.x - p.sx / V.cell; V.cam.y = p.y - p.sy / V.cell; clampCam();
 }, { passive: false });
 const onScreen = u => u.x >= V.cam.x && u.y >= V.cam.y && u.x <= V.cam.x + V.w / V.cell && u.y <= V.cam.y + V.h / V.cell;
+// the workers for a build: all the selected ones that can, the one that will lay it first (the nearest: a
+// founder only for a new base, and never helping)
+function crewFor(p, list) {
+  const lead = nearestWorker(p, list); if (!lead) return [];
+  return [lead, ...list.filter(w => w !== lead && UNITS[w.type].worker)];
+}
+const queuedBuilds = u => [u.order, ...(u.next || [])].filter(o => o.type === 'build').length;
 function nearestWorker(p, list = myWorkers()) { return [...list].sort((a, b) => busy(a) - busy(b) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0]; }
 const busy = u => (u.order.type === 'build' ? 1 : 0);
-function rightClick(p) {
+// q: Shift held: add a checkpoint after what they're doing instead of replacing it
+function rightClick(p, q = false) {
   const us = myUnits(), yards = myYards();
   if (!us.length) {
     if (yards.length) { doRally(yards, p); ping(p, '#ffd666'); say('Rally point set.'); }
@@ -212,27 +224,29 @@ function rightClick(p) {
   }
   if (t && t.team !== V.me && !G.players[V.me].allies.includes(t.team)) {
     const war = us.filter(u => UNITS[u.type].weapons.length);
-    if (war.length) { doOrder(war.map(u => u.id), { type: 'attack', target: t.id }); ping(p, '#ff8a7a'); }
-    const rest = us.filter(u => !war.includes(u)); if (rest.length) doOrder(rest.map(u => u.id), { type: 'move', x: p.x, y: p.y });
+    if (war.length) { doOrder(war.map(u => u.id), { type: 'attack', target: t.id }, q); ping(p, '#ff8a7a'); }
+    const rest = us.filter(u => !war.includes(u)); if (rest.length) doOrder(rest.map(u => u.id), { type: 'move', x: p.x, y: p.y }, q);
     return;
   }
   // workers on a free deposit: drill it (a rig, or a Wellhead inside one of your claims)
   const dep = G.m.deposits.find(d => !d.hidden && Math.hypot(d.x - p.x, d.y - p.y) < 0.75 && (V.all || G.explored[V.me][(d.y | 0) * G.m.W + (d.x | 0)]));
   const ws = myWorkers();
   if (dep && ws.length && !hidden(G, 'build') && !G.structs.some(s => s.dep === dep.id && (s.type === 'base' || s.type === 'wellhead'))) {
-    const w = nearestWorker(p, ws), well = canPlace(G, V.me, 'wellhead', dep.x, dep.y);
-    const r = doBuild(w.id, well.ok ? 'wellhead' : 'base', dep.x, dep.y);
-    if (!r.ok) say(r.why, 'bad'); else { ping(p, '#ffd666'); say(well.ok ? `Building a Wellhead ($${PLATS.wellhead.cost}).` : `Founding a base: an Outpost rig ($${foundingCost(G, V.me) - 0}).`); }
-    const rest = us.filter(u => u !== w).map(u => u.id); if (rest.length) doOrder(rest, { type: 'move', x: p.x, y: p.y });
+    const crew = crewFor(p, ws), well = canPlace(G, V.me, 'wellhead', dep.x, dep.y);
+    const r = doBuild(crew.map(w => w.id), well.ok ? 'wellhead' : 'base', dep.x, dep.y, q);
+    if (!r.ok) say(r.why, 'bad'); else { ping(p, '#ffd666'); say(`${q ? 'Queued: ' : ''}${well.ok ? `a Wellhead ($${PLATS.wellhead.cost})` : `a new base, an Outpost rig ($${foundingCost(G, V.me) - 0})`}${crew.length > 1 ? `, ${crew.length} ships building it` : ''}.`); }
+    const rest = us.filter(u => !crew.includes(u)).map(u => u.id); if (rest.length) doOrder(rest, { type: 'move', x: p.x, y: p.y }, q);
     hud(true); return;
   }
-  doOrder(us.map(u => u.id), { type: 'move', x: p.x, y: p.y }); ping(p, '#8ef0c8');
+  doOrder(us.map(u => u.id), { type: 'move', x: p.x, y: p.y }, q); ping(p, q ? '#c8ffe4' : '#8ef0c8');
 }
 function ping(p, col) { G.fx.push({ kind: 'ping', x: p.x, y: p.y, col, t: 0, life: 0.5 }); }
+// every selected worker builds it (the nearest lays it); Shift: queue it after what they're doing, and keep placing
 function placeAt(p, keep) {
-  const w = nearestWorker(p, V.place === 'base' ? [...myWorkers(), ...myFounders()] : myWorkers()); if (!w) { say('Select a worker to build.', 'bad'); V.place = null; return; }
-  const r = doBuild(w.id, V.place, p.x, p.y);
-  if (!r.ok) say(r.why, 'bad'); else { ping(p, '#ffd666'); if (!keep) { V.place = null; V.card = 'main'; } }
+  const pool = V.place === 'base' ? [...myWorkers(), ...myFounders()] : myWorkers(), crew = crewFor(p, pool);
+  if (!crew.length) { say('Select a worker to build.', 'bad'); V.place = null; return; }
+  const r = doBuild(crew.map(w => w.id), V.place, p.x, p.y, keep);
+  if (!r.ok) say(r.why, 'bad'); else { ping(p, '#ffd666'); if (keep) { V.shiftPlace = true; say(`Queued (${queuedBuilds(crew[0])} in ${crew.length > 1 ? 'their' : 'its'} list). Keep Shift held to add more.`); } else { V.place = null; V.card = 'main'; } }
   hud(true);
 }
 function aimAt(p, keep) {
@@ -417,7 +431,7 @@ const money = n => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleStri
 const secs = s => (s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`);
 function weaponLine(w) {
   if (w.ram) return `💥 ${w.name}: rams for ${Math.round(w.dmg)}, then it's gone`;
-  return `🎯 ${w.name}: ${Math.round(w.dmg)}${w.shots > 1 ? ` × ${w.shots}` : ''} dmg, range ${w.range}, every ${w.reload.toFixed(1)}s${w.area ? ' · splash' : ''}${w.subsOnly ? ' · subs only' : w.torpedo ? ' · torpedo (hits subs)' : ''}${w.air ? ' · air' : ''}`;
+  return `🎯 ${w.name}: ${Math.round(w.dmg)}${w.shots > 1 ? ` × ${w.shots}` : ''} dmg, range ${w.range}, every ${w.reload.toFixed(1)}s${w.area ? ' · splash' : ''}${(w.vsBig ?? 1) !== 1 ? ` · only ${Math.round(w.dmg * w.vsBig)} vs bigger ships and rigs` : ''}${w.subsOnly ? ' · subs only' : w.torpedo ? ' · torpedo (hits subs)' : ''}${w.air ? ' · air' : ''}`;
 }
 function abilityText(a) {
   return {
@@ -603,10 +617,12 @@ function feed() {
   const html = V.msgs.map(m => (m.chat ? `<div class="chat"><b style="color:${m.color}">${esc(m.chat)}:</b> ${esc(m.text)}</div>` : `<div class="${m.cls}">${esc(m.text)}</div>`)).join('');
   const el = $('#msgs'); if (el.innerHTML !== html) el.innerHTML = html;
 }
-// under fire: a warning (and a ping on the minimap) when something of yours is hit, at most every few seconds
+// under fire: a warning (and a ping on the minimap) when something of yours is hit by an attacker you can see
+// (in sight or on radar), at most every few seconds. Hits from out of sight (artillery, strikes, mines, burning
+// slicks, storms) don't warn: you find those on the map.
 function underFire() {
   if (V.all) return;
-  const hit = [...G.units, ...G.structs].filter(e => e.team === V.me && e.hitAt > (V.hitSeen || 0) && e.hitBy !== V.me);
+  const hit = [...G.units, ...G.structs].filter(e => e.team === V.me && e.hitAt > (V.hitSeen || 0) && e.hitBy !== V.me && e.hitSrc != null && (() => { const a = byId(G, e.hitSrc); return a && seen(G, V.me, a); })());
   if (!hit.length) return;
   V.hitSeen = G.t;
   const now = performance.now();

@@ -223,7 +223,8 @@ export const SHIPS = {
     faction: 'tide', role: 'picket', name: 'Skiff Pack', unit: 'Skiff', pack: 2, cls: 'light', cost: 180, build: 1, hp: 1, oil: 0.2, move: 5, sight: 3,
     shape: [[0, 0]],
     actions: [
-      { id: 'gun', kind: 'attack', tag: 'gun', name: 'Deck Gun', range: 2, dmg: 1, money: 4 },
+      // (vsBig: a pop-gun against anything bigger than a light boat, and against rigs and platforms)
+      { id: 'gun', kind: 'attack', tag: 'gun', name: 'Deck Gun', range: 2, dmg: 1, vsBig: 0.3, money: 4 },
       { id: 'survey', kind: 'survey', name: 'Survey', radius: 1, money: 10 },
     ],
   },

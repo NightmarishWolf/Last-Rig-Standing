@@ -219,7 +219,7 @@ export function useSpecial(G, e, ab, x, y) {
       pay();
       const share = BOARDING.share + ps(G, team, 'boardShare');
       if (t.hp > t.max * share) {
-        hurt(G, e, HP_K, t.team);
+        hurt(G, e, HP_K, t.team, t.id);
         note(G, team, `Boarders repelled by the ${nameOf(t)}'s crew: it isn't badly damaged enough yet (a third of its HP or less).`); note(G, t.team, `Your ${nameOf(t)} fought off a boarding party!`);
         return { ok: true, repelled: true };
       }

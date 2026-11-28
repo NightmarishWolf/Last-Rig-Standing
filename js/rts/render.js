@@ -166,6 +166,21 @@ export function render(V, G) {
     g.beginPath(); g.moveTo(sx(u.x), sy(u.y)); for (const [x, y] of u.path) g.lineTo(sx(x), sy(y)); g.stroke(); g.setLineDash([]);
     const [lx, ly] = u.path[u.path.length - 1]; g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(sx(lx), sy(ly), 3, 0, Math.PI * 2); g.fill();
   }
+  // their checkpoints (Shift-queued): a line on from where they're headed now through each one in turn
+  for (const id of V.sel) {
+    const u = G.index?.get(id); if (!u || u.kind !== 'unit' || !mates(u.team) || !u.next?.length) continue;
+    const at = o => { if (o.type === 'attack') { const t = G.index?.get(o.target); return t ? [t.x, t.y] : null; } return o.x != null ? [o.x, o.y] : null; };
+    let [px, py] = (u.order.type === 'move' || u.order.type === 'amove') && u.path.length ? u.path[u.path.length - 1] : at(u.order) || [u.x, u.y];
+    for (const o of u.next) {
+      const q = at(o); if (!q) continue;
+      const col = o.type === 'build' ? 'rgba(255,214,102,.6)' : o.type === 'move' ? 'rgba(140,255,200,.4)' : 'rgba(255,120,100,.5)';
+      g.strokeStyle = col; g.setLineDash([3, 5]); g.beginPath(); g.moveTo(sx(px), sy(py)); g.lineTo(sx(q[0]), sy(q[1])); g.stroke(); g.setLineDash([]);
+      g.fillStyle = col;
+      if (o.type === 'build') { const r = Math.max(4, cell * 0.35); g.strokeStyle = col; g.lineWidth = 1.5; g.strokeRect(sx(q[0]) - r, sy(q[1]) - r, r * 2, r * 2); }
+      else { g.beginPath(); g.arc(sx(q[0]), sy(q[1]), 3, 0, Math.PI * 2); g.fill(); }
+      [px, py] = q;
+    }
+  }
   // a selected yard's rally point
   for (const id of V.sel) {
     const s = G.index?.get(id); if (!s?.rally || s.team !== me) continue;

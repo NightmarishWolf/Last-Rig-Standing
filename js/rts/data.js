@@ -54,7 +54,7 @@ export function convertShip(type, st = null, p = null) {
       if (a.selfDestruct) { weapons.push({ id: a.id, name: a.name, ram: true, range: 0.3 + (Wp(a, 'range') - (a.range || 1)), dmg: Wp(a, 'dmg') * HP_K * 0.9, area: (Wp(a, 'area') || 1) * 0.6, tag: a.tag }); continue; }
       if (a.longRange) { abilities.push({ id: a.id, name: a.name, kind: 'strike', range: Wp(a, 'range'), dmg: Wp(a, 'dmg') * HP_K, area: 1.2, cooldown: (a.cooldown || 1) * TURN * 2, money: a.money || 0, oil: a.oil || 0, air: true, needs: a.needs }); continue; }
       weapons.push({ id: a.id, name: a.name, tag: a.tag, range: Wp(a, 'range') + 0.5, dmg: Wp(a, 'dmg') * DMG_K, shots: Wp(a, 'shots'), reload: RELOAD * Math.max(0.5, Wp(a, 'cooldown') || a.cooldown || 1),
-        area: a.area ? (a.splash || 0.9) + (Wp(a, 'area') - a.area) * 0.5 : 0, air: !!a.air, subsOnly: !!a.subsOnly, torpedo: a.tag === 'torpedo', fireSlick: !!a.fireSlick, shell: a.air ? 9 : a.tag === 'torpedo' ? 6 : 16 });
+        area: a.area ? (a.splash || 0.9) + (Wp(a, 'area') - a.area) * 0.5 : 0, air: !!a.air, subsOnly: !!a.subsOnly, torpedo: a.tag === 'torpedo', fireSlick: !!a.fireSlick, vsBig: a.vsBig || 1, shell: a.air ? 9 : a.tag === 'torpedo' ? 6 : 16 });
     } else if (a.kind === 'scan') abilities.push({ id: a.id, name: a.name, kind: 'scan', range: Wp(a, 'range'), size: Wp(a, 'size') || 3, cooldown: (a.cooldown || 1) * TURN, money: a.money || 0 });
     else if (a.kind === 'survey') abilities.push({ id: a.id, name: a.name, kind: 'survey', range: 0, radius: (a.radius || 1) * 3 + 2, cooldown: TURN, money: a.money || 0 });
     else if (a.id === 'repair') abilities.push({ id: 'repair', name: 'Repair', kind: 'aura', range: 2, heal: 1.5 * HP_K / TURN });

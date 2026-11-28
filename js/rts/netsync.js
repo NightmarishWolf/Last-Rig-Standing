@@ -273,9 +273,9 @@ export function execCommand(G, team, c) {
         const o = { type: cmd.type };
         if (cmd.type === 'move' || cmd.type === 'amove') { o.x = X(cmd.x); o.y = Y(cmd.y); if (o.x === null || o.y === null) return bad(); }
         if (cmd.type === 'attack' || cmd.type === 'escort') { if (!Number.isInteger(cmd.target) || !byId(G, cmd.target)) return { ok: false, why: "It's gone." }; o.target = cmd.target; }
-        if (!us.length) return bad(); order(G, us, o); return { ok: true };
+        if (!us.length) return bad(); order(G, us, o, c.q === true); return { ok: true };
       }
-      case 'build': { const w = own(c.worker); if (!w || !BUILDS.has(c.what)) return bad(); return orderBuild(G, w.id, c.what, X(c.x), Y(c.y)); }
+      case 'build': { const ws = (Array.isArray(c.workers) ? ids(c.workers) : [c.worker]).map(own).filter(Boolean); if (!ws.length || !BUILDS.has(c.what)) return bad(); return orderBuild(G, ws.map(w => w.id), c.what, X(c.x), Y(c.y), c.q === true); }
       case 'resume': { const s = own(c.site); if (!s) return bad(); return orderResume(G, ids(c.ids).filter(id => own(id)), s.id); }
       case 'queue': { const y = own(c.yard); if (!y || !UNITS[c.type]) return bad(); return queueUnit(G, y.id, c.type); }
       case 'cancel': { const y = own(c.yard); if (!y || !Number.isInteger(c.i)) return bad(); cancelQueue(G, y.id, c.i); return { ok: true }; }

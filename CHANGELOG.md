@@ -675,3 +675,34 @@ Lab runs of 24 games, Normal computers, small maps. Each matchup is Navy vs Free
 - **Skiff Pack:** $180 for 2 boats (was $150).
 - **Ruiz's Tough Little Boats:** light boats get +20 HP (was +40, which doubled a Skiff's HP).
 - **Patrol Boat:** $115 (was $130). It was the Navy's mainline boat but the worst value for money in the early game.
+
+## 49. Under-fire warnings only for attackers you can see
+
+- The "⚠ Under fire" warning now only appears when whatever hit you is in sight or on radar.
+  - Hits from out of sight no longer raise it: artillery and missiles from the fog, air strikes, platform strikes, mines, burning slicks.
+  - It still waits at least 6 s between warnings, and only for things that aren't on screen.
+- Every hit now records what fired it (shots, rams, strikes, boarding fights) so the warning can check.
+
+## 50. Checkpoints, queued builds and building together
+
+- **Shift + right-click adds a checkpoint.** Ships finish what they're doing and then sail on to each checkpoint in turn. This also works for attacks, and for attack-move: Shift + A, then Shift-click several spots. A plain order replaces the whole list.
+  - Selected ships show their checkpoints as dashed lines with dots; build stops are gold squares.
+- **Shift-click to queue builds.** Each one is paid for when you place it. Workers build them one after another; keep Shift held to place more, and letting go of Shift ends placing.
+  - A queued build that's called off (a plain order) or whose worker sinks before starting gets its money back.
+- **Every selected worker builds it together.** The nearest one lays the rig or platform and pays once; the rest help, and each adds its own speed: 3 Survey Ships build Storage in about a third of the time.
+  - This also applies to right-clicking a free deposit with several workers selected.
+- Works online too. How to play lists the new controls.
+
+## 51. Skiffs: pop-guns against bigger ships
+
+- **The Skiff's Deck Gun does 30% damage (about 5 a hit, was 16) against anything bigger than a light boat**, and against rigs and platforms. Against other light boats it's unchanged. The weapon card shows it.
+  - Weapons can now set this themselves (`vsBig` in `js/data/ships.js`).
+- Even-money fights in open water (6 each), before → after:
+  - 2 Destroyers vs 8 Skiffs: Destroyers win 0 → 6.
+  - 2 Frigates vs 10 Skiffs: 0 → 6.
+  - 2 Destroyers vs 10 Skiffs ($900): 0 → 6.
+  - 2 Destroyers vs 15 Skiffs ($1,350, nearly twice the money): Skiffs still win.
+- **A correction:** the fights quoted in sections 47 and 48 were set up on land in the middle of the map, so the ships never met and those numbers meant nothing. The fight test now uses the widest open water on the map.
+  - The lab games (whole matches) weren't affected.
+  - Patrol Boats and Corvettes beat an equal value of Skiffs both before and after this change.
+  - Gunboats beat an equal value of Patrol Boats or Destroyers every time.

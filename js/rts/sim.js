@@ -130,32 +130,62 @@ export function canPlace(G, team, what, x, y) {
 }
 
 // ---------- orders ----------
-export function order(G, ids, cmd) {
+// queue (Shift): a ship that's busy adds the order to its list of checkpoints (u.next) and carries it out
+// when it's done with what it's doing; without Shift an order replaces everything, list and all
+export function order(G, ids, cmd, queue = false) {
   const us = ids.map(id => byId(G, id)).filter(u => u && u.kind === 'unit' && !u.locked); // (a mission's locked ships sail themselves)
   if (!us.length) return;
+  const later = u => queue && (u.order.type !== 'idle' || u.next?.length) && ['move', 'amove', 'attack'].includes(cmd.type);
   // (a worker called off a build it hadn't started yet gets the money back; a started one stays half-built)
-  for (const u of us) if (u.order.type === 'build' && !u.order.site && u.order.paid) G.players[u.team].money += u.order.paid;
+  for (const u of us) if (!later(u)) { if (u.order.type === 'build' && !u.order.site && u.order.paid) G.players[u.team].money += u.order.paid; dropNext(G, u); }
   if (cmd.type === 'move' || cmd.type === 'amove') {
-    const cx = us.reduce((t, u) => t + u.x, 0) / us.length, cy = us.reduce((t, u) => t + u.y, 0) / us.length;
-    const spread = Math.max(...us.map(u => dist(u, { x: cx, y: cy }))), k = spread > 3 ? 2.5 / spread : 0.85;
-    for (const u of us) setGoal(G, u, { type: cmd.type, x: us.length > 1 ? cmd.x + (u.x - cx) * k : cmd.x, y: us.length > 1 ? cmd.y + (u.y - cy) * k : cmd.y });
-  } else if (cmd.type === 'attack') for (const u of us) { u.order = { type: 'attack', target: cmd.target }; u.path = []; u.repath = 0; }
+    // (from where each ship will be: the end of its last checkpoint if it's queueing)
+    const from = u => { const l = later(u) && u.next?.length ? u.next.at(-1) : later(u) ? u.order : u; return l.x != null ? l : u; };
+    const cx = us.reduce((t, u) => t + from(u).x, 0) / us.length, cy = us.reduce((t, u) => t + from(u).y, 0) / us.length;
+    const spread = Math.max(...us.map(u => dist(from(u), { x: cx, y: cy }))), k = spread > 3 ? 2.5 / spread : 0.85;
+    for (const u of us) {
+      const o = { type: cmd.type, x: us.length > 1 ? cmd.x + (from(u).x - cx) * k : cmd.x, y: us.length > 1 ? cmd.y + (from(u).y - cy) * k : cmd.y };
+      if (later(u)) (u.next ??= []).push(o); else setGoal(G, u, o);
+    }
+  } else if (cmd.type === 'attack') for (const u of us) { if (later(u)) (u.next ??= []).push({ type: 'attack', target: cmd.target }); else { u.order = { type: 'attack', target: cmd.target }; u.path = []; u.repath = 0; } }
   else if (cmd.type === 'escort') for (const u of us) { if (u.id !== cmd.target) { u.order = { type: 'escort', target: cmd.target }; u.path = []; u.repath = 0; } }
   else if (cmd.type === 'stop' || cmd.type === 'hold') for (const u of us) { u.order = { type: cmd.type === 'hold' ? 'hold' : 'idle' }; u.path = []; }
 }
 export function setGoal(G, u, o) { u.order = o; u.path = findPath(G.m, u.x, u.y, o.x, o.y, needFor(UNITS[u.type].radius), G.t); }
-export function orderBuild(G, workerId, what, x, y) {
-  const u = byId(G, workerId), team = u?.team;
+// a ship's checkpoints: dropped (queued builds not started get their money back), or the next one begun
+export function dropNext(G, u) {
+  for (const o of u.next || []) if (o.type === 'build' && o.paid && !o.site) G.players[u.team].money += o.paid;
+  u.next = [];
+}
+function startNext(G, u) {
+  while (u.next?.length) {
+    const o = u.next.shift();
+    if (o.type === 'attack') { const t = byId(G, o.target); if (!t || t.hp <= 0) continue; u.order = o; u.path = []; u.repath = 0; return; }
+    if (o.type === 'build') { u.order = o; u.path = []; return; }
+    setGoal(G, u, o); return;
+  }
+}
+// build: the first worker (the one nearest) pays and lays the rig or platform; any others given the same
+// order help build it (each worker adds its own speed). queue (Shift): busy workers add it to their list.
+export function orderBuild(G, workerId, what, x, y, queue = false) {
+  const ids = Array.isArray(workerId) ? workerId : [workerId];
+  const u = byId(G, ids[0]), team = u?.team;
   if (!u || !(UNITS[u.type].worker || (UNITS[u.type].founder && what === 'base'))) return { ok: false, why: UNITS[u?.type]?.founder ? 'A flagship only founds new rigs: platforms need a worker.' : 'Only a Survey Ship or a Prospector builds.' };
   const p = canPlace(G, team, what, x, y);
   if (!p.ok) return p;
   const P = G.players[team];
   if (P.money < p.cost) return { ok: false, why: `Needs $${p.cost}.` };
-  if (u.order.type === 'build' && !u.order.site) P.money += u.order.paid; // (a new build order refunds one not started)
+  const crew = [u, ...ids.slice(1).map(id => byId(G, id)).filter(w => w && w.team === team && w.kind === 'unit' && UNITS[w.type].worker && w !== u)];
+  const busy = w => queue && (w.order.type !== 'idle' || w.next?.length);
+  for (const w of crew) if (!busy(w)) { if (w.order.type === 'build' && !w.order.site && w.order.paid) P.money += w.order.paid; dropNext(G, w); } // (a new build order refunds ones not started)
+  if (P.money < p.cost) return { ok: false, why: `Needs $${p.cost}.` };
   P.money -= p.cost;
-  u.order = { type: 'build', what, x: p.x, y: p.y, dep: p.dep, base: p.base, paid: p.cost };
-  u.path = findPath(G.m, u.x, u.y, p.x, p.y, needFor(UNITS[u.type].radius), G.t);
-  return { ok: true };
+  crew.forEach((w, i) => {
+    const o = { type: 'build', what, x: p.x, y: p.y, dep: p.dep, base: p.base, paid: i ? 0 : p.cost, ...(i ? { assist: true } : {}) };
+    if (busy(w)) (w.next ??= []).push(o);
+    else { w.order = o; w.path = findPath(G.m, w.x, w.y, p.x, p.y, needFor(UNITS[w.type].radius), G.t); }
+  });
+  return { ok: true, crew: crew.length };
 }
 // send workers back to finish something of yours that's half-built
 export function orderResume(G, workerIds, siteId) {
@@ -240,7 +270,7 @@ export function useAbility(G, srcId, abilityId, x, y) {
   if ((abilityId === 'recon' || ab.air || (e.kind === 'unit' && /carrier|mothership/.test(e.type))) && (inStorm(G, x, y) || inStorm(G, e.x, e.y))) return { ok: false, why: 'Nothing flies in the storm.' };
   P.money -= ab.money || 0; P.oil -= ab.oil || 0; e.cds[abilityId] = ab.cooldown;
   if (scan) reveal(G, e.team, x, y, (ab.size || 3) / 2 + 0.6, TURN * 1.5);
-  else G.shots.push({ x: e.x, y: e.y, tx: x, ty: y, speed: 8, dmg: ab.dmg, area: ab.area || 1, team: e.team, air: true, big: true });
+  else G.shots.push({ src: e.id, x: e.x, y: e.y, tx: x, ty: y, speed: 8, dmg: ab.dmg, area: ab.area || 1, team: e.team, air: true, big: true });
   return { ok: true };
 }
 export function reveal(G, team, x, y, r, secs) {
@@ -290,6 +320,7 @@ export function step(G, dt) {
     addWreck(G, e);
     if (loot && G.wrecks?.length && G.wrecks.at(-1).type === e.type) G.wrecks.at(-1).value = Math.max(0, G.wrecks.at(-1).value - loot);
     if (e.kind === 'unit' && !G.players[e.team]?.neutral) tallyShip(G, e.team, e.type, 'lost');
+    if (e.kind === 'unit' && e.next?.length) dropNext(G, e); // (its queued builds not started: money back)
     if (e.type === 'base') { for (const p of platsOf(G, e)) p.hp = 0; note(G, e.team, `Your ${nameOf(e)} was destroyed!`); }
     if ((e.type === 'base' || e.type === 'wellhead') && e.built >= 1) {
       const big = e.hitBy >= 0 && ps(G, e.hitBy, 'spillBig') ? 1 : 0;
@@ -332,7 +363,7 @@ function structStep(G, s, dt) {
   const st = s.type !== 'base' && PLATS[s.type].strike;
   if (st?.auto && !(s.cds.strike > 0) && P.money >= st.money && P.oil >= st.oil) {
     const t = nearestEnemy(G, s, st.range, {});
-    if (t) { P.money -= st.money; P.oil -= st.oil; s.cds.strike = st.cooldown; G.shots.push({ x: s.x, y: s.y, tx: t.x, ty: t.y, speed: 8, dmg: st.dmg, area: st.area, team: s.team, air: true, big: true }); }
+    if (t) { P.money -= st.money; P.oil -= st.oil; s.cds.strike = st.cooldown; G.shots.push({ src: s.id, x: s.x, y: s.y, tx: t.x, ty: t.y, speed: 8, dmg: st.dmg, area: st.area, team: s.team, air: true, big: true }); }
   }
   // dry docks mend your ships close by; platforms with Rapid Repair-type research mend themselves
   if (s.type === 'drydock') for (const u of near(G, s.x, s.y, 2.5)) if (u.kind === 'unit' && u.team === s.team) u.hp = Math.min(u.max, u.hp + PLATS.drydock.repair * dt);
@@ -391,13 +422,14 @@ function unitStep(G, u, dt) {
     else buildStep(G, u, o, dt);
   }
   if ((o.type === 'move' || o.type === 'amove') && !u.path.length && !tgt) u.order = { type: 'idle' };
+  if (u.order.type === 'idle' && u.next?.length) startNext(G, u); // (on to the next checkpoint)
   steer(G, u, d, goal, dt, need, o, tgt);
   // every weapon fires on its own (Full Broadside: twice as fast for a turn)
   const fast = u.rapidUntil > G.t ? 0.5 : 1;
   const holdT = o.type === 'hold' ? u.near : null;
   for (const w of d.weapons) {
     if ((u.cds[w.id] || 0) > 0) continue;
-    if (w.ram) { if (tgt && gapTo(u, tgt) <= radiusOf(u) + 0.35 + Math.max(0, w.range - 0.3)) { for (const e of enemiesNear(G, u.team, tgt.x, tgt.y, w.area + 0.6)) hurt(G, e, w.dmg * (e === tgt ? 1 : 0.6), u.team); G.fx.push({ kind: 'fire', x: tgt.x, y: tgt.y, r: w.area + 0.8, t: 0, life: 1.2 }); u.hp = 0; } continue; }
+    if (w.ram) { if (tgt && gapTo(u, tgt) <= radiusOf(u) + 0.35 + Math.max(0, w.range - 0.3)) { for (const e of enemiesNear(G, u.team, tgt.x, tgt.y, w.area + 0.6)) hurt(G, e, w.dmg * (e === tgt ? 1 : 0.6), u.team, u.id); G.fx.push({ kind: 'fire', x: tgt.x, y: tgt.y, r: w.area + 0.8, t: 0, life: 1.2 }); u.hp = 0; } continue; }
     const t0 = tgt || holdT;
     const wr = w.range + (u.cmdBonus || 0); // (a Flagship near: +1 range)
     const pick = t0 && okTarget(w, t0) && gapTo(u, t0) <= wr && seen(G, u.team, t0) ? t0 : nearestEnemy(G, u, wr, { only: w });
@@ -453,7 +485,16 @@ function buildStep(G, u, o, dt) {
   if (o.site && !s) { u.order = { type: 'idle' }; return; } // (the site was destroyed)
   if (!s) {
     const P = G.players[u.team];
+    // (someone already laid it: join in; a second payment comes back)
+    const laid = G.structs.find(x => x.team === u.team && x.type === o.what && x.built < 1 && Math.hypot(x.x - o.x, x.y - o.y) < 0.9);
+    if (laid) { P.money += o.paid; o.paid = 0; o.site = laid.id; return; }
     if (G.structs.some(x => Math.hypot(x.x - o.x, x.y - o.y) < 0.9)) { P.money += o.paid; u.order = { type: 'idle' }; return; }
+    // (a helper waits there for the worker who paid for it; if that order's gone, so is this one)
+    if (o.assist) {
+      const payer = G.units.some(w => w.team === u.team && w.hp > 0 && [w.order, ...(w.next || [])].some(q => q.type === 'build' && q.paid > 0 && !q.site && Math.hypot(q.x - o.x, q.y - o.y) < 0.5));
+      if (!payer) u.order = { type: 'idle' };
+      u.path = []; u.v = 0; return;
+    }
     if (o.what === 'base') { const dep = G.m.deposits.find(d => d.id === o.dep); s = addBase(G, u.team, dep, { built: 0 }); }
     else { const b = byId(G, o.base); if (!b) { P.money += o.paid; u.order = { type: 'idle' }; return; } s = addPlat(G, u.team, b, o.what, o.x, o.y, 0, o.dep); }
     o.site = s.id;
@@ -581,7 +622,7 @@ export function fire(G, from, to, w) {
   const r = radiusOf(from) * 0.6, a = from.a || Math.atan2(to.y - from.y, to.x - from.x);
   const armor = to.kind === 'unit' ? ud(G, to.team, to.type).armor : 0;
   for (let i = 0; i < (w.shots || 1); i++)
-    G.shots.push({ x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r, target: to.id, tx: to.x + (i ? (Math.random() - 0.5) * 0.6 : 0), ty: to.y + (i ? (Math.random() - 0.5) * 0.6 : 0), speed: w.shell || 16, dmg: (w.dmg || 0) * (from.dmgK ?? 1) * (from.auraK || 1) * (from.lowSup ? LOGISTICS.lowK : 1) - armor, area: w.area || 0, team: from.team, air: !!w.air, torpedo: !!w.torpedo, fireSlick: !!w.fireSlick, delay: i * 0.12 });
+    G.shots.push({ src: from.id, x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r, target: to.id, tx: to.x + (i ? (Math.random() - 0.5) * 0.6 : 0), ty: to.y + (i ? (Math.random() - 0.5) * 0.6 : 0), speed: w.shell || 16, dmg: (w.dmg || 0) * ((w.vsBig ?? 1) !== 1 && (to.kind !== 'unit' || UNITS[to.type].cls !== 'light') ? w.vsBig : 1) * (from.dmgK ?? 1) * (from.auraK || 1) * (from.lowSup ? LOGISTICS.lowK : 1) - armor, area: w.area || 0, team: from.team, air: !!w.air, torpedo: !!w.torpedo, fireSlick: !!w.fireSlick, delay: i * 0.12 });
   // the muzzle flash gives the shooter away to whoever it fired on, for a moment (a Q-Ship's hidden launchers don't)
   from.firedAt = G.t;
   if (from.kind === 'unit' && UNITS[from.type].noFlash) return;
@@ -605,8 +646,8 @@ function shotStep(G, sh, dt) {
     sh.done = true;
     // (a missile aimed into jamming can wander off)
     if (sh.air && sh.big && !sh.jamChecked) { sh.jamChecked = true; if (jamMiss(G, sh.team, sh.tx, sh.ty)) { const a = Math.random() * Math.PI * 2; sh.tx += Math.cos(a) * 2.2; sh.ty += Math.sin(a) * 2.2; sh.done = false; sh.target = null; return; } }
-    if (sh.area) for (const e of enemiesNear(G, sh.team, sh.tx, sh.ty, sh.area)) hurt(G, e, e === t ? sh.dmg : sh.dmg * 0.6, sh.team);
-    else if (t && t.hp > 0 && Math.hypot(t.x - sh.tx, t.y - sh.ty) < radiusOf(t) + 0.6) hurt(G, screenFor(G, t), sh.dmg, sh.team);
+    if (sh.area) for (const e of enemiesNear(G, sh.team, sh.tx, sh.ty, sh.area)) hurt(G, e, e === t ? sh.dmg : sh.dmg * 0.6, sh.team, sh.src);
+    else if (t && t.hp > 0 && Math.hypot(t.x - sh.tx, t.y - sh.ty) < radiusOf(t) + 0.6) hurt(G, screenFor(G, t), sh.dmg, sh.team, sh.src);
     if (sh.fireSlick && clrAt(G.m, sh.tx, sh.ty) >= 1) G.slicks.push({ x: sh.tx, y: sh.ty, r: 1, until: G.t + 3 * ROUND, burnUntil: G.t + 3 * ROUND, burnTeam: sh.team });
     G.fx.push({ kind: sh.big ? 'boom' : 'hit', x: sh.tx, y: sh.ty, r: (sh.area || 0.5) * 1.6, t: 0, life: sh.big ? 0.8 : 0.35 });
   } else { sh.x += dx / d * mv; sh.y += dy / d * mv; }
@@ -619,8 +660,9 @@ function screenFor(G, t) {
   if (!cv) return t;
   cv.cds.screen = SCREEN.every; return cv;
 }
-export function hurt(G, e, dmg, by) {
-  dmg = Math.max(1, dmg); e.hp -= dmg; e.hitAt = G.t; e.hitBy = by;
+// (src: the id of what fired, when there is one: the under-fire warning only names attackers you can see)
+export function hurt(G, e, dmg, by, src) {
+  dmg = Math.max(1, dmg); e.hp -= dmg; e.hitAt = G.t; e.hitBy = by; e.hitSrc = src ?? null;
   if (e.noncombatant && by === 0) e.hitByYou = true; // (a mission's "did you fire on the refugees?")
   G.fx.push({ kind: 'dmg', x: e.x, y: e.y - radiusOf(e) - 0.2, n: Math.round(dmg), t: 0, life: 0.9, team: e.team });
   if (e.kind === 'unit' && e.order.type === 'idle' && UNITS[e.type].weapons.length) e.near = near(G, e.x, e.y, UNITS[e.type].sight).find(o => o.team === by && o.kind === 'unit') || e.near;

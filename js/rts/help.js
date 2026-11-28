@@ -3,8 +3,9 @@ export const HELP_HTML = `
     <h2>Controls</h2>
     <p><b>Left-click / drag</b> select · <b>Shift</b> adds · <b>double-click</b>: every one of that kind on screen</p>
     <p><b>Right-click</b> move · on an enemy: attack · workers on a free oil deposit: drill it (a new base, or a Wellhead inside a claim) · a yard selected: rally point</p>
+    <p><b>Shift + right-click</b> (or Shift + attack-move): add a checkpoint: they finish what they're doing, then go on to it, one after another</p>
     <p><b>A</b> + click attack-move · <b>S</b> stop · <b>H</b> hold · <b>F</b> the selection's ability (scans, missile strikes, recon flights)</p>
-    <p><b>Workers:</b> <b>B</b> build menu, then <b>O</b> oil rig or a platform's letter (Shift-click to place several) · <b>.</b> next idle worker</p>
+    <p><b>Workers:</b> <b>B</b> build menu, then <b>O</b> oil rig or a platform's letter · <b>Shift-click</b> to queue several: they build them one after another · every selected worker builds it together (faster) · <b>.</b> next idle worker</p>
     <p><b>Admiralty / Dry Dock / Brood Raft:</b> each ship's letter queues it · <b>G</b> switches between Warships and Support ships · <b>Bases:</b> <b>U</b> upgrade (bigger claim, more platform slots)</p>
     <p><b>Tab</b> research (the tech tree) · <b>N</b>, <b>M</b> your commander's two powers</p>
     <p><b>Ctrl+1–9</b> make a group, <b>1–9</b> select it (twice: jump to it) · <b>Home</b> your Admiralty</p>
