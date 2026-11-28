@@ -119,7 +119,7 @@ function start(G, kind) {
     }
     case 'rogue': {
       const P = pirates(G), p = middleSpot(G, 2), u = addUnit(G, P.id, UNITS.submarine ? 'submarine' : 'smuggler', p.x, p.y, 0);
-      u.hp = u.max = T.hp * HP_K; u.bounty = T.bounty; u.raid = { x: p.x, y: p.y, r: T.r, until: G.t + T.rounds * ROUND, rogue: true };
+      u.hpK = T.hp * HP_K / u.max; u.hp = u.max = T.hp * HP_K; u.bounty = T.bounty; u.raid = { x: p.x, y: p.y, r: T.r, until: G.t + T.rounds * ROUND, rogue: true };
       E.active.push({ kind, until: u.raid.until }); say(`A rogue submarine is hunting No Man's Sea! $${T.bounty} bounty.`); break;
     }
   }

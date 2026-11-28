@@ -30,7 +30,7 @@
 export const SHIPS = {
   // ---------- Light ships and early hulls ----------
   patrol: {
-    faction: 'navy', role: 'picket', name: 'Picket Boat', cls: 'light', cost: 130, build: 1, hp: 2, oil: 0.25, move: 4, sight: 3,
+    faction: 'navy', role: 'picket', name: 'Picket Boat', cls: 'light', cost: 115, build: 1, hp: 2, oil: 0.25, move: 4, sight: 3,
     shape: [[0, 0], [1, 0]],
     actions: [
       { id: 'gun', kind: 'attack', tag: 'gun', name: 'Light Gun', range: 3, dmg: 1, money: 5 },
@@ -48,7 +48,8 @@ export const SHIPS = {
     faction: 'navy', role: 'screen', name: 'Corvette', cls: 'light', cost: 190, build: 1, hp: 2, oil: 0.25, move: 4, sight: 2,
     shape: [[0, 0], [1, 0]],
     passives: { screen: true },
-    actions: [{ id: 'gun', kind: 'attack', tag: 'gun', name: 'Light Gun', range: 3, dmg: 1, money: 5 }],
+    // (shrapnel: splashes the boats round its target, the Navy's early answer to swarms)
+    actions: [{ id: 'gun', kind: 'attack', tag: 'gun', name: 'Flak Gun', range: 3, dmg: 2, area: 3, splash: 1.4, money: 5 }],
   },
   hydrofoil: {
     faction: 'navy', role: 'raider', name: 'Fast Attack Craft', cls: 'light', cost: 250, build: 1, hp: 1, oil: 0.3, move: 6, sight: 2,
@@ -219,7 +220,7 @@ export const SHIPS = {
   // THE FREE TIDE: cheap, fast and fragile. `pack`: one order launches this many boats.
   // ============================================================
   skiff: {
-    faction: 'tide', role: 'picket', name: 'Skiff Pack', unit: 'Skiff', pack: 2, cls: 'light', cost: 150, build: 1, hp: 1, oil: 0.2, move: 5, sight: 3,
+    faction: 'tide', role: 'picket', name: 'Skiff Pack', unit: 'Skiff', pack: 2, cls: 'light', cost: 180, build: 1, hp: 1, oil: 0.2, move: 5, sight: 3,
     shape: [[0, 0]],
     actions: [
       { id: 'gun', kind: 'attack', tag: 'gun', name: 'Deck Gun', range: 2, dmg: 1, money: 4 },
@@ -280,7 +281,7 @@ export const SHIPS = {
     // rams the target square and blows up: big damage to everything around it (ships, rigs, platforms)
     faction: 'tide', role: 'fireship', name: 'Fireship', cls: 'escort', cost: 200, build: 1, hp: 2, oil: 0.4, move: 4, sight: 2,
     shape: [[0, 0], [1, 0]],
-    actions: [{ id: 'ram', kind: 'attack', tag: 'fire', name: 'Ram and Ignite', range: 1, dmg: 4, area: 3, selfDestruct: true }],
+    actions: [{ id: 'ram', kind: 'attack', tag: 'fire', name: 'Ram and Ignite', range: 1, dmg: 3, area: 3, selfDestruct: true }],
   },
   rocketjunk: {
     faction: 'tide', role: 'missile', name: 'Rocket Junk', cls: 'escort', cost: 260, build: 2, hp: 2, oil: 0.4, move: 3, sight: 4,
@@ -365,17 +366,17 @@ export const SHIPS = {
 
 // Short plain-language descriptions shown in the shop/tooltips.
 export const PASSIVE_TEXT = {
-  armor: v => `Armor: takes ${v} less damage per hit`,
+  armor: v => `Armor: takes ${v * 4} less damage per hit`,
   submerged: () => 'Submerged: only spotted when an enemy is adjacent, or by destroyer sonar',
   sonar: v => `Sonar: detects submarines within ${v} squares`,
-  screen: () => 'Screen: takes the first hit aimed at an adjacent friendly ship each round',
-  airDefense: v => `Air Defense: intercepts one missile/airstrike within ${v} squares each round`,
-  fuelLine: v => `Fuel Line: your ships starting a move within ${v} squares pay half oil`,
+  screen: () => 'Screen: once every 6s takes a hit meant for a bigger ship nearby',
+  airDefense: v => `Air Defense: shoots down one missile/airstrike within ${v} squares every 6s`,
+  fuelLine: v => `Fuel Line: your ships within ${v} squares get +0.3 speed`,
   mobileRig: () => 'Mobile Rig: produces oil while parked on a deposit (1 less than a rig)',
-  command: v => `Fleet Command: your ships within ${v} squares get +1 move and +1 range`,
+  command: v => `Fleet Command: your ships within ${v} squares get +1 range`,
   jam: v => `Jam: enemy scans within ${v} squares of this ship see nothing`,
-  hitAndRun: () => 'Hit and Run: can still move after attacking',
-  upkeep: v => `Uses no oil to move (upkeep $${v} per turn)`,
+  hitAndRun: () => 'Hit and Run: keeps full speed while firing',
+  upkeep: () => null, // (no sailing oil in real time; upkeep comes from the price),
   limit: v => `Limit ${v} per player`,
   raftDock: () => 'Brood Dock: a moving Raft Dock that launches boats anywhere on its own Tide',
   ghost: () => 'Lies low: seen only by ships right next to it or by sonar, like a submarine',

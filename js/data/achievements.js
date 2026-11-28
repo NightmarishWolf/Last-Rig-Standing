@@ -40,7 +40,7 @@ export const ACHIEVEMENTS = {
   'prize-crew':   { icon: '🪝', name: 'Prize Crew', desc: 'Capture an enemy ship by boarding it.', xp: 150, dabloons: 25, group: 'skirmish' },
   'back-in-black':{ icon: '🏦', name: 'Back in the Black', desc: 'Win a game after the bank repossessed one of your ships.', xp: 250, dabloons: 50, group: 'skirmish', hidden: true },
   'last-drop':    { icon: '🛢️', name: 'The Last Drop', desc: 'Win by Last Rig Standing: own the last oil in the world.', xp: 250, dabloons: 40, group: 'skirmish' },
-  'quick-war':    { icon: '⏱️', name: 'Short War', desc: 'Win a game against a bot in 30 rounds or fewer.', xp: 250, dabloons: 40, group: 'skirmish' },
+  'quick-war':    { icon: '⏱️', name: 'Short War', desc: 'Win a game against a computer player in 6 minutes or less.', xp: 250, dabloons: 40, group: 'skirmish' },
   'living-legend':{ icon: '🌟', name: 'Living Legend', desc: 'Raise any commander to level 15.', xp: 0, dabloons: 150, group: 'skirmish' },
 };
 

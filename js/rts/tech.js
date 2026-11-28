@@ -8,11 +8,11 @@
 // from the Admiralty, 3 per Research Lab, plus funding (money → points, up to 20 a turn) and research bonuses.
 // A ship's numbers for one player (research + commander perks included) come from ud(); a platform's from pd().
 // ============================================================
-import { TECH, TECHS, ERA_COST, FUNDING } from '../data/research.js';
+import { TECH, TECHS, ERA_COST, TECH_COST, FUNDING } from '../data/research.js';
 import { PLATFORMS } from '../data/bases.js';
 import { techStatus, hasTech, shipUnlocked, platformUnlocked, maxBaseLevel, mine, newResearch, shipNeeds } from '../engine/research.js';
-import { pstat } from '../engine/modifiers.js';
-import { convertShip, UNITS, PLATS, TURN, ADMIRALTY } from './data.js';
+import { pstat, researchKey } from '../engine/modifiers.js';
+import { convertShip, UNITS, PLATS, TURN, ADMIRALTY, aiBonus } from './data.js';
 
 export { TECH, TECHS, ERA_COST, FUNDING, newResearch, shipNeeds };
 
@@ -24,7 +24,9 @@ export function view(G) {
   return G._view;
 }
 const R = (G, team) => (G.players[team].research ||= newResearch());
-const doneCount = (G, team) => Object.keys(R(G, team).done).length;
+const doneCount = (G, team) => { const r = R(G, team); return r._key ?? researchKey(r, G.players[team].cmd); };
+// once a step (and whenever a tech completes): the key every research-dependent number is cached under
+export function stampResearch(G) { for (const P of G.players) { const r = P.research; if (r) r._key = researchKey(r, P.cmd); } }
 
 // ---------- numbers for one player ----------
 export const ps = (G, team, key) => pstat(view(G), team, key);
@@ -55,7 +57,7 @@ export const shipOk = (G, team, type) => shipUnlocked(view(G), team, type);
 export const platOk = (G, team, kind) => platformUnlocked(view(G), team, kind);
 export const maxLevel = (G, team) => maxBaseLevel(view(G), team);
 export const mineOf = (G, team, id) => mine(view(G), team, id);
-export const techCost = id => ERA_COST[TECH[id].era];
+export const techCost = id => TECH_COST[id] ?? ERA_COST[TECH[id].era];
 // what a ship / platform is waiting on: a tech's name, or the commander it belongs to
 export function shipLock(G, team, type) {
   if (shipOk(G, team, type)) return null;
@@ -75,7 +77,8 @@ export function rpIncome(G, team) {
   const admiralty = done.some(s => s.type === 'base' && s.capital) ? ADMIRALTY.rp : 0;
   const labs = done.filter(s => s.type === 'lab').length * PLATFORMS.lab.rp;
   const funding = R(G, team).funding || 0, bonus = ps(G, team, 'rp');
-  return { admiralty, labs, funding, bonus, total: admiralty + labs + funding + bonus }; // (per turn: ÷ TURN for per second)
+  const k = aiBonus(G, team)?.research || 1; // (Admiral+ computers research faster)
+  return { admiralty, labs, funding, bonus, total: (admiralty + labs + funding + bonus) * k }; // (per turn: ÷ TURN for per second)
 }
 // seconds until a tech is done at the current rate
 export function etaOf(G, team, id = R(G, team).current) {
@@ -117,9 +120,9 @@ function nextFromQueue(G, team) {
 }
 function complete(G, team, id, note) {
   const r = R(G, team);
-  r.done[id] = true; delete r.progress[id]; if (r.current === id) r.current = null;
+  r.done[id] = true; delete r.progress[id]; if (r.current === id) r.current = null; r._key = researchKey(r, G.players[team].cmd);
   // ships and platforms keep the damage they've taken when their max HP goes up (or down)
-  for (const u of G.units) if (u.team === team) { const max = ud(G, team, u.type).hp; if (max !== u.max) { u.hp = Math.max(1, Math.min(max, u.hp + max - u.max)); u.max = max; } }
+  for (const u of G.units) if (u.team === team) { const max = ud(G, team, u.type).hp * (u.hpK || 1); if (max !== u.max) { u.hp = Math.max(1, Math.min(max, u.hp + max - u.max)); u.max = max; } }
   for (const s of G.structs) if (s.team === team && s.type !== 'base') { const max = pd(G, team, s.type).hp; if (max !== s.max) { s.hp = Math.max(1, s.hp * max / s.max); s.max = max; } }
   const t = TECH[id], rivals = t.doctrine ? TECHS.filter(o => o.doctrine === t.doctrine && o.id !== id).map(o => o.name) : [];
   note?.(G, team, `Research complete: ${t.name}.${rivals.length ? ` (${rivals.join(', ')} is now closed to you.)` : ''}`);

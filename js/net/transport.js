@@ -50,7 +50,9 @@ export async function testConnection(servers = iceServers(), ms = 6000) {
   return found;
 }
 
-export const transportName = () => (new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'peer');
+export const transportName = () => (new URLSearchParams(location.search).get('net') === 'local' || sessionStorage.getItem('lrs-net') === 'local' ? 'local' : 'peer');
+// (same-browser mode sticks for this tab, so the game page it opens uses it too)
+try { if (new URLSearchParams(location.search).get('net') === 'local') sessionStorage.setItem('lrs-net', 'local'); } catch { /* */ }
 export const transport = () => (transportName() === 'local' ? localTransport : peerTransport);
 
 // ---------- PeerJS (WebRTC) ----------
@@ -172,7 +174,7 @@ const localTransport = {
         else if (d.kind === 'close') closes.forEach(f => f());
       };
       ch.postMessage({ to: 'host', from: me, kind: 'open' });
-      addEventListener('beforeunload', () => ch.postMessage({ to: 'host', from: me, kind: 'close' }));
+      addEventListener('beforeunload', () => { try { ch.postMessage({ to: 'host', from: me, kind: 'close' }); } catch { /* closed */ } });
     });
   },
 };

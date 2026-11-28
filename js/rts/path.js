@@ -1,4 +1,4 @@
-// RTS PROTOTYPE · pathfinding: A* over the squares a ship of its size fits in, then the corners pulled
+// RTS · pathfinding: A* over the squares a ship of its size fits in, then the corners pulled
 // tight (any waypoint it can see past gets dropped), so ships sail in straight lines, not staircases.
 import { clrAt } from './map.js';
 
@@ -25,32 +25,27 @@ export function nearestOpen(m, x, y, need) {
   }
   return null;
 }
-export function findPath(m, sx, sy, gx, gy, need) {
+// (the search's working memory, kept between searches: a stamp marks what this search has touched, so
+// nothing has to be cleared; the open list is a binary heap in typed arrays)
+let mem = null;
+function memFor(N) {
+  if (mem && mem.N === N) return mem;
+  return (mem = { N, g: new Float32Array(N), came: new Int32Array(N), seen: new Uint32Array(N), shut: new Uint32Array(N), stamp: 0, hf: new Float32Array(1024), hi: new Int32Array(1024) });
+}
+// a group sent to the same spot shares one search: the squares of a route, by (start, goal, size), for
+// the rest of this moment of the game
+const recent = new Map(); let recentAt = -1;
+export function findPath(m, sx, sy, gx, gy, need, now) {
   if (clearLine(m, sx, sy, gx, gy, need)) return [[gx, gy]];
   const start = nearestOpen(m, sx, sy, need), goal = nearestOpen(m, gx, gy, need);
   if (!start || !goal) return [];
-  const W = m.W, N = W * m.H, si = start[1] * W + start[0], gi = goal[1] * W + goal[0];
-  const g = new Float32Array(N).fill(Infinity), came = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
-  const heap = [], push = (i, f) => { heap.push([f, i]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
-  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let s = k; if (l < heap.length && heap[l][0] < heap[s][0]) s = l; if (r < heap.length && heap[r][0] < heap[s][0]) s = r; if (s === k) break; [heap[s], heap[k]] = [heap[k], heap[s]]; k = s; } } return top; };
-  const hx = goal[0], hy = goal[1], h = i => { const dx = Math.abs(i % W - hx), dy = Math.abs(((i / W) | 0) - hy); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
-  g[si] = 0; push(si, h(si));
-  while (heap.length) {
-    const [, i] = pop(); if (closed[i]) continue; closed[i] = 1;
-    if (i === gi) break;
-    const x = i % W, y = (i / W) | 0;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dy) continue;
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= m.H || !ok(m, nx + 0.5, ny + 0.5, need)) continue;
-      if (dx && dy && (!ok(m, x + dx + 0.5, y + 0.5, need) || !ok(m, x + 0.5, y + dy + 0.5, need))) continue; // (no cutting corners round land)
-      const j = ny * W + nx, ng = g[i] + (dx && dy ? 1.414 : 1);
-      if (ng < g[j]) { g[j] = ng; came[j] = i; push(j, ng + h(j)); }
-    }
-  }
-  if (came[gi] === -1 && gi !== si) return [];
-  const cells = []; for (let i = gi; i !== -1 && i !== si; i = came[i]) cells.push([i % W + 0.5, ((i / W) | 0) + 0.5]);
-  cells.reverse();
+  const W = m.W, si = start[1] * W + start[0], gi = goal[1] * W + goal[0];
+  if (now !== undefined && now !== recentAt) { recent.clear(); recentAt = now; }
+  const key = si + ':' + gi + ':' + need;
+  let cells = now !== undefined ? recent.get(key) : undefined;
+  if (!cells) { cells = search(m, si, gi, need); if (now !== undefined) recent.set(key, cells); }
+  if (!cells) return [];
+  cells = cells.slice();
   // the exact goal at the end if it's open water this ship fits, else the open square nearest it
   if (ok(m, gx, gy, need)) cells.push([gx, gy]);
   // pull the corners tight
@@ -61,4 +56,45 @@ export function findPath(m, sx, sy, gx, gy, need) {
     out.push(cells[far]); [ax, ay] = cells[far]; k = far;
   }
   return out;
+}
+// A* from square si to square gi through squares with clearance ≥ need (8 directions, no cutting
+// corners round land). The route's squares, or null if there's none.
+function search(m, si, gi, need) {
+  const W = m.W, H = m.H, N = W * H, clr = m.clr, M = memFor(N), st = ++M.stamp, { g, came, seen, shut } = M;
+  let hf = M.hf, hi = M.hi, n = 0;
+  const push = (i, f) => {
+    if (n === hf.length) { const a = new Float32Array(n * 2), b = new Int32Array(n * 2); a.set(hf); b.set(hi); hf = M.hf = a; hi = M.hi = b; }
+    let k = n++;
+    while (k) { const p = (k - 1) >> 1; if (hf[p] <= f) break; hf[k] = hf[p]; hi[k] = hi[p]; k = p; }
+    hf[k] = f; hi[k] = i;
+  };
+  const pop = () => {
+    const top = hi[0], lf = hf[--n], li = hi[n];
+    let k = 0;
+    for (;;) { const l = 2 * k + 1; if (l >= n) break; const r = l + 1, c = r < n && hf[r] < hf[l] ? r : l; if (hf[c] >= lf) break; hf[k] = hf[c]; hi[k] = hi[c]; k = c; }
+    hf[k] = lf; hi[k] = li;
+    return top;
+  };
+  const hx = gi % W, hy = (gi / W) | 0, h = i => { const dx = Math.abs(i % W - hx), dy = Math.abs(((i / W) | 0) - hy); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
+  const open = j => clr[j] >= need;
+  g[si] = 0; seen[si] = st; came[si] = -1; push(si, h(si));
+  let found = si === gi;
+  while (n && !found) {
+    const i = pop(); if (shut[i] === st) continue; shut[i] = st;
+    if (i === gi) { found = true; break; }
+    const x = i % W, y = (i / W) | 0, gi0 = g[i];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (!open(j)) continue;
+      if (dx && dy && (!open(y * W + nx) || !open(ny * W + x))) continue; // (no cutting corners round land)
+      const ng = gi0 + (dx && dy ? 1.414 : 1);
+      if (seen[j] !== st || ng < g[j]) { seen[j] = st; g[j] = ng; came[j] = i; push(j, ng + h(j)); }
+    }
+  }
+  if (!found) return null;
+  const cells = []; for (let i = gi; i !== si && i !== -1; i = came[i]) cells.push([i % W + 0.5, ((i / W) | 0) + 0.5]);
+  return cells.reverse();
 }

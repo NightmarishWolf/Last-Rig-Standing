@@ -5,7 +5,7 @@
 
 export const VICTORIES = {
   conquest:   { name: 'Conquest', icon: '⚔️', always: true,
-    text: 'Wreck or capture every rival Admiralty. A player who loses theirs has a few turns to rebuild it or move it, or they are out.' },
+    text: 'Wreck or capture every rival base. A player who loses every base is out; the last side left wins.' },
   domination: { name: 'Domination', icon: '🗺️',
     text: 'Control a big share of all the sea claimed by bases, round after round.' },
   postoil:    { name: 'Post-Oil', icon: '⚛️',

@@ -75,3 +75,25 @@ button.primary { background: var(--mine); color: #04201d; border-color: var(--mi
 .events { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .events div { background: rgba(7,19,31,.88); border: 1px solid #5a4a20; border-radius: 7px; padding: 4px 10px; font-size: 13px; }
 .events small { color: var(--muted); margin-left: 6px; }
+
+/* ---------- online ---------- */
+.netbar { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; gap: 10px; align-items: center; background: rgba(7,19,31,.95); border: 1px solid #ffd666; border-radius: 8px; padding: 7px 14px; font-size: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+.netbar.hidden { display: none; }
+.netbar button, .netbar .btn { font-size: 13px; padding: 4px 10px; }
+.netbar .dots::after { content: '…'; }
+.netdots { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; margin-left: 8px; white-space: nowrap; }
+.netdots i { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; border: 2px solid; font-style: normal; font-size: 8px; }
+.chatin { position: fixed; bottom: 190px; left: 50%; transform: translateX(-50%); width: min(560px, 80%); z-index: 15; background: #0b1a28; color: var(--text); border: 1px solid var(--mine); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.chatin.hidden { display: none; }
+.msgs div.chat { border-color: #3a5a7a; }
+body.net-client #pause, body.net-client [data-speed], body.online #m-restart { display: none; }
+
+/* the yard's two tabs */
+.yard-tabs { width: 100%; order: -2; display: flex; gap: 6px; align-items: center; margin-bottom: 2px; }
+.yard-tabs button { font-size: 12px; padding: 3px 10px; border-radius: 6px; background: #0b1a28; border: 1px solid #2a4258; color: var(--text); cursor: pointer; }
+.yard-tabs button.on { background: #17324a; border-color: var(--mine); }
+.yard-tabs small { margin-left: auto; }
+.m-saveform { display: flex; gap: 6px; margin: 2px 0 6px; }
+.m-saveform.hidden { display: none; }
+.m-saveform input { flex: 1; background: #0b1a28; color: var(--text); border: 1px solid #2a4258; border-radius: 6px; padding: 6px 8px; }
+body.online #m-save { display: none; }

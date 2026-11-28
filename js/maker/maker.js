@@ -6,15 +6,16 @@
 //   lines starting with ;  comments (the pin labels and where each pin is)
 // Maps are kept in this browser (localStorage); the one you're working on autosaves.
 // ============================================================
-import * as E from '../engine/index.js';
+import { rowName } from '../engine/geometry.js';
 import { drawLand, waterArt } from '../ui/board/landart.js';
 import { MAP_SIZES, MAP_TYPES, MAP_TYPE_ORDER, PLAYER_COLORS } from '../data/maps.js';
 import { SHIPS } from '../data/ships.js';
 import { PLATFORMS, BASE_LEVELS } from '../data/bases.js';
 import { SPRITES, shipSVG } from '../ui/board/shipart.js';
 import { structSVG } from '../ui/board/structart.js';
-import { MISSIONS } from '../campaign/index.js';
+import { MISSIONS } from '../rts/campaign/index.js';
 import { parseMap } from '../campaign/mapfile.js';
+import { upscaleLand } from '../rts/campaign/upscale.js';
 
 const MAX = 500, MIN = 8;
 const PIN_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -82,9 +83,9 @@ export function mapToText(m) {
   const pinAt = new Map(m.pins.map(p => [p.y * m.W + p.x, p.ch])), oilAt = new Map(m.oil.map(o => [o.y * m.W + o.x, o.t]));
   const head = [`; Last Rig Standing map: ${m.name}`, `; ${m.W} x ${m.H} squares. Key: . sea, # land, s/m/r small/medium/rich oil, letters and digits are pins.`];
   for (const p of [...m.pins].sort((a, b) => PIN_CHARS.indexOf(a.ch) - PIN_CHARS.indexOf(b.ch)))
-    head.push(`; ${p.ch} = ${p.label || '(no label)'} (column ${p.x + 1}, row ${E.rowName(p.y)}; x ${p.x}, y ${p.y})${m.land[p.y * m.W + p.x] ? ' [on land]' : ''}`);
+    head.push(`; ${p.ch} = ${p.label || '(no label)'} (column ${p.x + 1}, row ${rowName(p.y)}; x ${p.x}, y ${p.y})${m.land[p.y * m.W + p.x] ? ' [on land]' : ''}`);
   // sides and pieces: one line each, fields split by |, the spot always last as "x N, y N"
-  const at = (x, y) => `column ${x + 1}, row ${E.rowName(y)}; x ${x}, y ${y}`;
+  const at = (x, y) => `column ${x + 1}, row ${rowName(y)}; x ${x}, y ${y}`;
   const q = n => `"${String(n || '').replace(/["|]/g, "'")}"`;
   const sn = id => `side ${id} (${String(m.sides?.find(x => x.id === id)?.name || '').replace(/[|()]/g, '')})`;
   for (const sd of m.sides || []) head.push(`; side ${sd.id} | ${q(sd.name)} | ${sd.faction} | ${sd.color}`);
@@ -675,7 +676,7 @@ function bindStage() {
   cv.addEventListener('pointermove', e => {
     const at = cellAt(e);
     V.hover = onMap(at) ? at : null;
-    root.querySelector('[data-coord]').textContent = V.hover ? `column ${at[0] + 1}, row ${E.rowName(at[1])}   (x ${at[0]}, y ${at[1]})   ${M.land[at[1] * M.W + at[0]] ? 'land' : 'sea'}` : '';
+    root.querySelector('[data-coord]').textContent = V.hover ? `column ${at[0] + 1}, row ${rowName(at[1])}   (x ${at[0]}, y ${at[1]})   ${M.land[at[1] * M.W + at[0]] ? 'land' : 'sea'}` : '';
     const d = V.drag;
     if (d?.kind === 'move') {
       const p = findPiece(d.ref);
@@ -810,7 +811,7 @@ function placeBox() {
 function selectedBox() {
   const ref = V.piece, p = findPiece(ref);
   if (!p) return '';
-  const where = `column ${p.x + 1}, row ${E.rowName(p.y)}`;
+  const where = `column ${p.x + 1}, row ${rowName(p.y)}`;
   let body = '';
   if (ref.kind === 'ship') {
     const t = SHIPS[p.type];
@@ -920,14 +921,14 @@ function side() {
       <div class="mk-stat"><span>Oil</span><b>${M.oil.length ? Object.keys(OIL).map(k => `${M.oil.filter(o => o.t === k).length} ${OIL[k].name.toLowerCase()}`).join(', ') : 'none'}</b></div>
       <div class="mk-stat"><span>Pieces</span><b>${M.ships.length} ships, ${M.builds.length} buildings, ${M.slicks.length} slicks</b></div>
       <div class="mk-stat"><span>Saved</span><b>${V.ver === V.savedVer ? 'yes' : 'unsaved changes'}</b></div>
-      <button data-resize class="small-btn">↔ Resize canvas</button>
+      <button data-resize class="small-btn">↔ Resize canvas</button> <button data-scale class="small-btn" title="Make every square 2, 3 or 4 squares across, with smoothed coastlines (how the campaign maps were made bigger for the real-time game)">⤢ Scale up</button>
     </div>
     ${selectedBox()}${placeBox()}${sidesBox()}
     <div class="mk-box"><h4>Pins <span class="muted small">(what goes where)</span></h4>
       ${M.pins.length ? '' : '<p class="muted small">Use the 📍 Pin tool to mark spots: "A = Haven", "B = the Gate forts", "C = player starts here". I build the mission around them.</p>'}
       ${[...M.pins].sort((a, b) => PIN_CHARS.indexOf(a.ch) - PIN_CHARS.indexOf(b.ch)).map(p => `
         <div class="mk-pin ${V.sel === p.ch ? 'on' : ''} ${M.land[p.y * M.W + p.x] ? 'bad' : ''}">
-          <button class="mk-pinch" data-pgo="${p.ch}" title="Show it (column ${p.x + 1}, row ${E.rowName(p.y)})">${p.ch}</button>
+          <button class="mk-pinch" data-pgo="${p.ch}" title="Show it (column ${p.x + 1}, row ${rowName(p.y)})">${p.ch}</button>
           <input class="text-in" data-plabel="${p.ch}" value="${esc(p.label)}" placeholder="What is it?" maxlength="80">
           <button class="ghost" data-pdel="${p.ch}" title="Remove">✕</button>
         </div>`).join('')}
@@ -948,6 +949,7 @@ function side() {
   el.querySelector('[data-showck]')?.addEventListener('change', e => { V.showCheck = e.target.checked; redraw(); });
   el.querySelectorAll('[data-ckgo]').forEach(a => a.onclick = e => { e.preventDefault(); const w = ck.items[+a.dataset.ckgo].where; centerOn(w[0], w[1], 12); });
   el.querySelector('[data-resize]').onclick = resizeDialog;
+  el.querySelector('[data-scale]').onclick = scaleDialog;
   bindPieceSide(el);
 }
 function centerOn(x, y, minCell) {
@@ -1192,6 +1194,28 @@ function resizeDialog() {
       m.slicks = M.slicks.map(o => ({ ...o, x: o.x + ox, y: o.y + oy })).filter(inb);
       m.ships = M.ships.map(o => ({ ...o, x: o.x + ox, y: o.y + oy })).filter(o => shipCellsOf(o).every(([x, y]) => x >= 0 && y >= 0 && x < W && y < H));
       close(); setMap(m, `Resized to ${W} × ${H}.`); V.savedVer = -1; side();
+    };
+  });
+}
+
+// scale the whole map up: every square becomes k×k, coastlines smoothed (rts/campaign/upscale.js);
+// pins, oil and pieces move to the middle of their square's new block
+function scaleDialog() {
+  dialog(`<h3>⤢ Scale the map up</h3>
+    <p class="muted small">Every square becomes 2, 3 or 4 squares across, and the coastlines are smoothed so the shapes don't look blocky.
+      Land at the edge stays land; every channel stays open. This is how the campaign maps were made bigger for the real-time game
+      (missions 1–5 ×4, 6–10 ×3). Now ${M.W} × ${M.H}.</p>
+    <div class="mk-anchor" data-k>${[2, 3, 4].map(k => `<button data-v="${k}" class="${k === 3 ? 'on' : ''}" ${M.W * k > MAX || M.H * k > MAX ? 'disabled' : ''}>×${k}<br><small>${M.W * k}×${M.H * k}</small></button>`).join('')}</div>
+    <div class="row"><button class="primary" data-go>Scale up</button><button class="ghost" data-x>Cancel</button></div>`, (c, close) => {
+    c.querySelector('[data-x]').onclick = close;
+    c.querySelectorAll('[data-k] button').forEach(b => b.onclick = () => { c.querySelectorAll('[data-k] button').forEach(x => x.classList.remove('on')); b.classList.add('on'); });
+    c.querySelector('[data-go]').onclick = () => {
+      const k = +(c.querySelector('[data-k] button.on')?.dataset.v || 3), up = upscaleLand(M.land, M.W, M.H, k, 7), h = Math.floor(k / 2);
+      const mv = o => ({ ...o, x: o.x * k + h, y: o.y * k + h });
+      const m = { ...M, W: up.W, H: up.H, land: up.land, pins: M.pins.map(mv), oil: M.oil.map(mv), builds: M.builds.map(mv), slicks: M.slicks.map(o => ({ ...mv(o), ...(o.r ? { r: o.r * k } : {}) })), ships: M.ships.map(mv) };
+      // (anything that landed on land in the smoothing gets a sea square under it)
+      for (const o of [...m.pins, ...m.oil, ...m.builds, ...m.ships]) m.land[o.y * m.W + o.x] = 0;
+      close(); setMap(m, `Scaled ×${k} to ${m.W} × ${m.H}.`); V.savedVer = -1; side();
     };
   });
 }

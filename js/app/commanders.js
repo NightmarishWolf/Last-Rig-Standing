@@ -4,6 +4,7 @@ import { COMMANDERS, COMMANDER_ORDER, EXCLUSIVE_LEVEL, MASTERY_LEVEL, MAX_LEVEL 
 import { FACTIONS, FACTION_ORDER } from '../data/factions.js';
 import { PASSIVE_TEXT, SHIPS } from '../data/ships.js';
 import { TECH } from '../data/research.js';
+import { UNITS } from '../rts/data.js';
 import {
   activeProfile, commanderMastery, createProfile, deleteProfile, exportProfiles, importProfiles, listProfiles,
   progress, renameProfile, setActive, setMastery, unlocked, unlockText,
@@ -14,9 +15,10 @@ let tab = 'navy';
 
 function shipLine(type) {
   const d = SHIPS[type];
-  const acts = (d.actions || []).map(a => `${a.name}${a.range ? ` (range ${a.range}${a.dmg ? `, ${a.dmg} dmg${a.shots > 1 ? ` ×${a.shots}` : ''}` : ''})` : ''}`).join(', ');
+  const u = UNITS[type];
+  const acts = [...u.weapons.map(w => `${w.name} (range ${w.range}, ${Math.round(w.dmg)} dmg${w.shots > 1 ? ` ×${w.shots}` : ''})`), ...u.abilities.map(a => a.name)].join(', ');
   const pas = Object.entries(d.passives || {}).map(([k, v]) => PASSIVE_TEXT[k]?.(v)).filter(Boolean).join('; ');
-  return `<div class="cmd-ship"><b>${esc(d.name)}</b> · $${d.cost} · ${d.hp} HP · move ${d.move} · build ${d.build} turns${d.needs ? ` · needs ${esc(TECH[d.needs]?.name)}` : ''}
+  return `<div class="cmd-ship"><b>${esc(d.name)}</b> · $${d.cost} · ${u.hp} HP · speed ${u.speed.toFixed(1)} · builds in ${Math.round(u.build)}s${d.needs ? ` · needs ${esc(TECH[d.needs]?.name)}` : ''}
     <div class="muted small">${esc(acts)}${pas ? ` · ${esc(pas)}` : ''}</div></div>`;
 }
 
@@ -31,7 +33,7 @@ function card(prof, id) {
     ${open ? `<div class="xp-bar" title="${pr.need ? `${pr.into} / ${pr.need} XP to level ${pr.level + 1}` : 'Max level'}"><i style="width:${pct}%"></i><span>${pr.need ? `${pr.into.toLocaleString()} / ${pr.need.toLocaleString()} XP` : `Max level · ${pr.xp.toLocaleString()} XP`}</span></div>
       <div class="muted small" style="margin-top:4px">${k.games || 0} games · ${k.wins || 0} wins</div>`
     : `<div class="cmd-lock small">${unlockText(id)}</div>`}
-    <ol class="cmd-perks">${[...c.perks, ...c.powers.map(w => ({ ...w, power: true }))].sort((a, b) => a.level - b.level || (a.power ? -1 : 1)).map(p => `<li class="${open && pr.level >= p.level ? 'got' : ''} ${p.power ? 'pw' : ''}"><span class="lv">${p.level}</span><div>${p.power ? `<span class="pw-tag">⚡ Power</span> ${p.icon} ` : ''}<b>${p.name}</b> <span class="small">${p.text}${p.power ? ` <span class="muted">(recharges in ${p.cooldown} turns)</span>` : ''}</span>
+    <ol class="cmd-perks">${[...c.perks, ...c.powers.map(w => ({ ...w, power: true }))].sort((a, b) => a.level - b.level || (a.power ? -1 : 1)).map(p => `<li class="${open && pr.level >= p.level ? 'got' : ''} ${p.power ? 'pw' : ''}"><span class="lv">${p.level}</span><div>${p.power ? `<span class="pw-tag">⚡ Power</span> ${p.icon} ` : ''}<b>${p.name}</b> <span class="small">${p.text}${p.power ? ` <span class="muted">(recharges in ${p.cooldown * 6}s)</span>` : ''}</span>
       ${p.level === EXCLUSIVE_LEVEL && !p.power ? shipLine(c.ship) : ''}</div></li>`).join('')}
       <li class="${open && pr.level >= MASTERY_LEVEL ? 'got' : ''}"><span class="lv">${MASTERY_LEVEL}</span><div><b>Mastery</b> <span class="small">pick one${pr.level >= MASTERY_LEVEL ? ' (you can change it between games)' : ''}:</span>
         <div class="cmd-mastery">${c.mastery.map((x, i) => `<button data-mastery="${id}:${i}" class="${m === i && open && pr.level >= MASTERY_LEVEL ? 'on' : ''}" ${open && pr.level >= MASTERY_LEVEL ? '' : 'disabled'}><b>${x.name}</b><small>${x.text}</small></button>`).join('')}</div></div></li>
@@ -44,7 +46,7 @@ export function commandersPage() {
   const others = listProfiles();
   return `<div class="home-card">
     <div class="cmd-top">
-      <div><h2>🎖️ Commanders</h2><div class="muted small">Pick a commander for your seat when you set up a game. They level up as you play them (up to ${MAX_LEVEL}): XP for every round, more for winning, more against tougher opponents. Each also has two powers you fire from the game screen.</div></div>
+      <div><h2>🎖️ Commanders</h2><div class="muted small">Pick a commander for your seat when you set up a game. They level up as you play them (up to ${MAX_LEVEL}): XP for time played, more for winning, more against tougher opponents. Each also has two powers you fire from the game screen.</div></div>
       <div class="prof-box">
         <div class="label">Profile</div>
         <select data-profsel>${others.map(p => `<option value="${p.id}" ${p.id === prof.id ? 'selected' : ''}>👤 ${esc(p.name)}</option>`).join('')}</select>

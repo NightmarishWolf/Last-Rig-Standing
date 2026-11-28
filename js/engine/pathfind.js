@@ -1,27 +1,6 @@
-// Route finding for long voyages: A* over the whole map, for a ship's full footprint.
-import { SHIPS } from '../data/ships.js';
-import { cellsOf, shipCells, turnDelta } from './geometry.js';
-import { visibility } from './visibility.js';
-
-// 1 = can't sail through: land, your own ships/rigs, and enemies you can currently see.
-// (Unseen enemies are only discovered by bumping into them, like normal moves.)
-export function blockedGrid(st, owner, ignoreId) {
-  const { W, H } = st;
-  const g = new Uint8Array(W * H);
-  // pack ice blocks every ship except an Icebreaker
-  const breaker = st.ice && ignoreId && SHIPS[st.ships.find(s => s.id === ignoreId)?.type]?.passives?.iceBreaker;
-  for (let i = 0; i < W * H; i++) g[i] = st.land[i] || (st.ice && !breaker && st.ice[i]) ? 1 : 0;
-  const vis = visibility(st, owner);
-  for (const s of st.ships) {
-    if (s.id === ignoreId || (s.owner !== owner && !vis.ships.has(s.id))) continue;
-    for (const [x, y] of shipCells(s)) g[y * W + x] = 1;
-  }
-  for (const r of st.rigs) if (r.owner === owner || vis.rigs.has(r.id)) g[r.y * W + r.x] = 1;
-  for (const o of st.platforms || []) if (o.owner === owner || vis.platforms.has(o.id)) g[o.y * W + o.x] = 1;
-  if (st.blocked) for (const k of st.blocked) { const [x, y] = k.split(',').map(Number); g[y * W + x] = 1; }
-  return g;
-}
-
+// A* over the map for a ship's full footprint (the map generator uses it to check that big ships can sail
+// from every home to every other). grid: 1 = can't sail through.
+import { cellsOf, turnDelta } from './geometry.js';
 // Small binary heap for A*.
 class Heap {
   constructor() { this.a = []; }
@@ -40,7 +19,7 @@ class Heap {
 // `maxSteps` gives up on routes longer than that (keeps short hops cheap on huge maps).
 // Returns [{x, y, r}, ...] (not including the start), [] if already there, or null if there is no route.
 const TURN_TIE = 64; // route cost of one square, in "turn" units (a route never needs 64 turns per square)
-export function findPath(st, ship, tx, ty, tr = ship.rot, grid = blockedGrid(st, ship.owner, ship.id), from = null, maxSteps = Infinity) {
+export function findPath(st, ship, tx, ty, tr, grid, from = null, maxSteps = Infinity) {
   const { W, H } = st, N = W * H;
   const shapes = [0, 1, 2, 3].map(r => cellsOf(ship.type, 0, 0, r));
   // for each facing: the two possible 90° turns as [dx, dy, newFacing]
@@ -88,20 +67,3 @@ export function findPath(st, ship, tx, ty, tr = ship.rot, grid = blockedGrid(st,
   return path.reverse();
 }
 
-// A route through several points in order (waypoints, then the destination).
-// Returns one path per leg, or null if any leg can't be reached.
-export function routeThrough(st, ship, points) {
-  const grid = blockedGrid(st, ship.owner, ship.id);
-  let from = { x: ship.x, y: ship.y, r: ship.rot };
-  const legs = [];
-  for (const pt of points) {
-    const path = findPath(st, ship, pt.x, pt.y, pt.rot ?? null, grid, from);
-    if (!path) return null;
-    legs.push(path);
-    if (path.length) { const e = path[path.length - 1]; from = { x: e.x, y: e.y, r: e.r }; }
-  }
-  return legs;
-}
-
-// Turns needed to sail a route at full speed.
-export const voyageTurns = (ship, steps) => Math.max(1, Math.ceil(steps / Math.max(1, ship.maxMoves || SHIPS[ship.type].move)));

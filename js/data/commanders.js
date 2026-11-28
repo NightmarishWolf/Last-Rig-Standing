@@ -13,7 +13,7 @@
 export const MAX_LEVEL = 15;
 export const EXCLUSIVE_LEVEL = 3;
 export const MASTERY_LEVEL = 15;
-export const POWER_START = 3; // powers start this many of your turns from ready
+export const POWER_START = 3; // powers start this many turns (× 6 s) from ready
 
 export const COMMANDERS = {
   // ---------------- ⚓ COALITION NAVY ----------------
@@ -25,17 +25,17 @@ export const COMMANDERS = {
       { level: 3, name: 'Battlecruiser', text: 'Exclusive ship: the Battlecruiser, a fast capital ship (needs the Cruiser Program).' },
       { level: 5, name: 'Long Guns', text: "Capital ships' guns get +1 range.", effects: [{ weapon: 'gun', on: 'capital', stat: 'range', add: 1 }] },
       { level: 7, name: 'Heavy Plating', text: 'Capital ships get 15% more HP.', effects: [{ ship: 'capital', stat: 'hp', mult: 1.15 }] },
-      { level: 9, name: 'Slipway Crews', text: 'Capital ships build 1 turn faster.', effects: [{ ship: 'capital', stat: 'build', add: -1 }] },
-      { level: 11, name: 'Fleet Yards', text: 'Capital ships repair 2 HP a turn in supply.', effects: [{ player: 'capHeal', add: 1 }] },
+      { level: 9, name: 'Slipway Crews', text: 'Capital ships build 5.4s faster.', effects: [{ ship: 'capital', stat: 'build', add: -1 }] },
+      { level: 11, name: 'Fleet Yards', text: 'Capital ships repair about 13 HP a second inside your base claims.', effects: [{ player: 'capHeal', add: 1 }] },
       { level: 13, name: 'Standing Fleet', text: 'Capital ship upkeep 25% cheaper.', effects: [{ ship: 'capital', stat: 'upkeepMult', mult: 0.75 }] },
     ],
     powers: [
-      { id: 'damagecontrol', level: 1, name: 'Damage Control', icon: '🔧', cooldown: 8, text: 'Every ship you have repairs 2 HP right now (capital ships 4).' },
-      { id: 'broadside', level: 8, name: 'Full Broadside', icon: '💥', cooldown: 7, text: 'Your capital ships can fire again this turn (shots and reloads reset).' },
+      { id: 'damagecontrol', level: 1, name: 'Damage Control', icon: '🔧', cooldown: 8, text: 'Every ship you have repairs 80 HP right now (capital ships 160).' },
+      { id: 'broadside', level: 8, name: 'Full Broadside', icon: '💥', cooldown: 7, text: 'Your capital ships reload at once, then fire twice as fast for 6s.' },
     ],
     mastery: [
-      { name: 'Ironclads', text: 'Capital ships get +1 armor.', effects: [{ ship: 'capital', stat: 'armor', add: 1 }] },
-      { name: 'Full Steam', text: 'Capital ships get +1 move.', effects: [{ ship: 'capital', stat: 'move', add: 1 }] },
+      { name: 'Ironclads', text: 'Capital ships get +4 armor.', effects: [{ ship: 'capital', stat: 'armor', add: 1 }] },
+      { name: 'Full Steam', text: 'Capital ships get +0.6 speed.', effects: [{ ship: 'capital', stat: 'move', add: 1 }] },
     ],
   },
   vance: {
@@ -47,11 +47,11 @@ export const COMMANDERS = {
       { level: 5, name: 'Flattops', text: 'Carriers and Escort Carriers cost 15% less.', effects: [{ ship: 'carrier', stat: 'cost', mult: 0.85 }, { ship: 'escortcarrier', stat: 'cost', mult: 0.85 }] },
       { level: 7, name: 'Wide Sweeps', text: 'Scans and recon sweeps cover a 1 square bigger area.', effects: [{ weapon: 'scan', stat: 'size', add: 1 }] },
       { level: 9, name: 'Second Sortie', text: 'Air attacks get one extra shot.', effects: [{ weapon: 'air', stat: 'shots', add: 1 }] },
-      { level: 11, name: 'Fast Fit-Out', text: 'Carriers and Escort Carriers build 1 turn faster.', effects: [{ ship: 'carrier', stat: 'build', add: -1 }, { ship: 'escortcarrier', stat: 'build', add: -1 }] },
+      { level: 11, name: 'Fast Fit-Out', text: 'Carriers and Escort Carriers build 5.4s faster.', effects: [{ ship: 'carrier', stat: 'build', add: -1 }, { ship: 'escortcarrier', stat: 'build', add: -1 }] },
       { level: 13, name: 'Eyes in the Sky', text: 'Carriers and Escort Carriers get +1 sight.', effects: [{ ship: 'carrier', stat: 'sight', add: 1 }, { ship: 'escortcarrier', stat: 'sight', add: 1 }] },
     ],
     powers: [
-      { id: 'carrierstrike', level: 1, name: 'Carrier Strike', icon: '✈️', cooldown: 6, target: 'seen', text: 'An air strike on any square you can see: 2 damage to everything in a 3×3 area (AA can shoot it down).', dmg: 2, area: 3 },
+      { id: 'carrierstrike', level: 1, name: 'Carrier Strike', icon: '✈️', cooldown: 6, target: 'seen', text: 'An air strike on any square you can see: 80 damage to everything in a 3×3 area (AA can shoot it down).', dmg: 2, area: 3 },
       { id: 'reconblanket', level: 8, name: 'Recon Blanket', icon: '📡', cooldown: 7, target: 'any', text: 'Aircraft sweep a 9×9 area anywhere on the map, revealing everything in it.', size: 9 },
     ],
     mastery: [
@@ -66,10 +66,10 @@ export const COMMANDERS = {
       { level: 1, name: 'First In', text: 'Assault Ships cost 20% less, and marines can land once a central rig is at 60% HP (not 50%).', effects: [{ ship: 'assault', stat: 'cost', mult: 0.8 }, { player: 'assaultHp', add: 0.1 }] },
       { level: 3, name: 'Landing Craft', text: 'Exclusive ship: Landing Craft, fast and cheap. Its marines capture enemy bases with no working platforms, at any HP.' },
       { level: 5, name: 'Seabees', text: 'Captured bases get their central rig repaired to full.', effects: [{ player: 'captureRepair', add: 1 }] },
-      { level: 7, name: 'Quick Turnaround', text: 'Assault Ships reload 1 turn faster.', effects: [{ weapon: 'assault', stat: 'cooldown', add: -1 }] },
-      { level: 9, name: 'Under Fire', text: 'Marines can land with one defending ship nearby.', effects: [{ player: 'assaultDefenders', add: 1 }] },
+      { level: 7, name: 'Quick Turnaround', text: 'Assault Ships reload 6s faster.', effects: [{ weapon: 'assault', stat: 'cooldown', add: -1 }] },
+      { level: 9, name: 'Under Fire', text: "Marines land sooner: once the rig is down to 10% more of its HP.", effects: [{ player: 'assaultHp', add: 0.1 }] },
       { level: 11, name: 'Spoils of War', text: "Capturing a base pays a bounty of 10% of its platforms' value.", effects: [{ player: 'captureBounty', add: 0.1 }] },
-      { level: 13, name: 'Armored Hulls', text: 'Assault Ships get +2 HP and +1 armor.', effects: [{ ship: 'assault', stat: 'hp', add: 2 }, { ship: 'assault', stat: 'armor', add: 1 }] },
+      { level: 13, name: 'Armored Hulls', text: 'Assault Ships get +80 HP and +4 armor.', effects: [{ ship: 'assault', stat: 'hp', add: 2 }, { ship: 'assault', stat: 'armor', add: 1 }] },
     ],
     powers: [
       { id: 'beachlanding', level: 1, name: 'Beach Landing', icon: '🏖️', cooldown: 9, target: 'base', text: 'Marines storm an enemy base with no working platforms (not an Admiralty) within 3 squares of one of your ships, at any HP. Defending ships nearby still hold them off.', range: 3 },
@@ -90,17 +90,17 @@ export const COMMANDERS = {
       { level: 3, name: 'Brood Raft', text: 'Exclusive ship: the Brood Raft, a slow raft that is a moving Raft Dock and spreads the Tide (needs Lashed Rafts).' },
       { level: 5, name: 'Big Litters', text: 'Skiff Packs launch 1 more boat.', effects: [{ player: 'packBonus', add: 1 }] },
       { level: 7, name: 'Busy Docks', text: 'Raft Docks build 2 ships at once.', effects: [{ player: 'raftSlots', add: 1 }] },
-      { level: 9, name: 'Riding the Tide', text: 'Ships on the Tide get +1 more move.', effects: [{ player: 'tideMove', add: 1 }] },
-      { level: 11, name: 'Tough Little Boats', text: 'Light boats get +1 HP.', effects: [{ ship: 'light', stat: 'hp', add: 1 }] },
+      { level: 9, name: 'Riding the Tide', text: 'Ships on the Tide get +0.4 more speed.', effects: [{ player: 'tideMove', add: 1 }] },
+      { level: 11, name: 'Tough Little Boats', text: 'Light boats get +20 HP.', effects: [{ ship: 'light', stat: 'hp', add: 0.5 }] },
       { level: 13, name: 'Everyone Looks', text: 'Skiffs survey for free.', effects: [{ player: 'freeSkiffSurvey', add: 1 }] },
     ],
     powers: [
-      { id: 'swarmcall', level: 1, name: 'Swarm Call', icon: '🐝', cooldown: 8, target: 'tide', text: '3 Skiffs launch, free, around a square on your Tide.', boats: 3 },
-      { id: 'tidalsurge', level: 8, name: 'Tidal Surge', icon: '🌊', cooldown: 9, text: 'Your whole Tide reaches 2 squares further for 3 rounds.', extra: 2, rounds: 3 },
+      { id: 'swarmcall', level: 1, name: 'Swarm Call', icon: '🐝', cooldown: 14, target: 'tide', text: '2 Skiffs launch, free, around a square on your Tide.', boats: 2 },
+      { id: 'tidalsurge', level: 8, name: 'Tidal Surge', icon: '🌊', cooldown: 9, text: 'Your whole Tide reaches 2 squares further for 36s.', extra: 2, rounds: 3 },
     ],
     mastery: [
       { name: 'Stinging Swarm', text: 'Light boats deal +1 damage.', effects: [{ weapon: 'all', on: 'light', stat: 'dmg', add: 1 }] },
-      { name: 'Born Ready', text: "Skiff Packs launch the turn you order them (if the dock has a free slot).", effects: [{ player: 'packInstant', add: 1 }] },
+      { name: 'Born Ready', text: 'Skiff Packs build 40% faster.', effects: [{ player: 'packInstant', add: 1 }] },
     ],
   },
   kade: {
@@ -109,15 +109,15 @@ export const COMMANDERS = {
     perks: [
       { level: 1, name: 'Oil and Rags', text: 'Fireships cost 25% less and hit 1 harder.', effects: [{ ship: 'fireship', stat: 'cost', mult: 0.75 }, { weapon: 'fire', stat: 'dmg', add: 1 }] },
       { level: 3, name: 'Incendiary Junk', text: 'Exclusive ship: the Incendiary Junk, whose burning oil leaves a fire slick that hurts enemy ships in it (needs Fireships).' },
-      { level: 5, name: 'Scorched Rigs', text: 'Rigs you destroy spill wider and for 4 rounds longer.', effects: [{ player: 'spillBig', add: 1 }] },
-      { level: 7, name: 'Slicks Burn', text: 'Enemy ships that start their turn in any oil slick take 1 damage.', effects: [{ player: 'slickBurn', add: 1 }] },
+      { level: 5, name: 'Scorched Rigs', text: 'Rigs you destroy spill wider and for 48s longer.', effects: [{ player: 'spillBig', add: 1 }] },
+      { level: 7, name: 'Slicks Burn', text: 'Enemy ships in any oil slick burn for about 7 HP a second.', effects: [{ player: 'slickBurn', add: 1 }] },
       { level: 9, name: 'Long Fuse', text: 'Fireships can ram from 2 squares away.', effects: [{ weapon: 'fire', stat: 'range', add: 1 }] },
-      { level: 11, name: 'Fast Fuse', text: 'Fireships get +2 move.', effects: [{ ship: 'fireship', stat: 'move', add: 2 }] },
+      { level: 11, name: 'Fast Fuse', text: 'Fireships get +1.2 speed.', effects: [{ ship: 'fireship', stat: 'move', add: 2 }] },
       { level: 13, name: 'Choking Smoke', text: 'Enemy rigs inside oil slicks pump 25% less.', effects: [{ player: 'slickChoke', add: 0.25 }] },
     ],
     powers: [
-      { id: 'ignite', level: 1, name: 'Ignite', icon: '🔥', cooldown: 8, text: 'Every oil slick on the map catches fire for 2 rounds: enemy ships that start their turn in one take 1 damage.', rounds: 2 },
-      { id: 'firestorm', level: 8, name: 'Firestorm', icon: '☄️', cooldown: 8, target: 'seen', text: 'Fire rains on a square you can see: 2 damage in a 3×3 area, and a burning slick is left behind.', dmg: 2, area: 3 },
+      { id: 'ignite', level: 1, name: 'Ignite', icon: '🔥', cooldown: 8, text: 'Every oil slick on the map catches fire for 24s: enemy ships in one burn for about 7 HP a second.', rounds: 2 },
+      { id: 'firestorm', level: 8, name: 'Firestorm', icon: '☄️', cooldown: 8, target: 'seen', text: 'Fire rains on a square you can see: 80 damage in a 3×3 area, and a slick that burns for 36s is left behind.', dmg: 2, area: 3 },
     ],
     mastery: [
       { name: 'Inferno', text: "Fireships' blast covers 5×5 squares.", effects: [{ weapon: 'fire', stat: 'area', add: 2 }] },
@@ -131,14 +131,14 @@ export const COMMANDERS = {
       { level: 1, name: 'Fence', text: 'Plunder is worth 25% more, and every sunk ship gives some oil (not just tankers).', effects: [{ player: 'plunderMult', mult: 1.25 }, { player: 'plunderOilAll', add: 1 }] },
       { level: 3, name: 'Ghost Boat', text: 'Exclusive ship: the Ghost Boat, seen only by ships right next to it (or sonar), which siphons oil from enemy rigs.' },
       { level: 5, name: 'Long Arms', text: 'Plunder is collected from 2 squares further.', effects: [{ player: 'plunderRange', add: 2 }] },
-      { level: 7, name: 'Fast Runners', text: 'Smuggler Subs cost 20% less and get +1 move.', effects: [{ ship: 'smuggler', stat: 'cost', mult: 0.8 }, { ship: 'smuggler', stat: 'move', add: 1 }] },
+      { level: 7, name: 'Fast Runners', text: 'Smuggler Subs cost 20% less and get +0.6 speed.', effects: [{ ship: 'smuggler', stat: 'cost', mult: 0.8 }, { ship: 'smuggler', stat: 'move', add: 1 }] },
       { level: 9, name: 'Black Market Prices', text: 'Oil sells for 10% more.', effects: [{ player: 'sellMult', mult: 1.1 }] },
       { level: 11, name: 'Deep Pockets', text: 'Ghost Boats siphon twice as much.', effects: [{ player: 'siphonMult', mult: 2 }] },
-      { level: 13, name: 'Smuggling Runs', text: 'Moves that start off the Tide cost 25% less oil.', effects: [{ player: 'offTideOil', mult: 0.75 }] },
+      { level: 13, name: 'Smuggling Runs', text: 'Ships off the Tide get +0.3 speed.', effects: [{ player: 'offTideSpeed', add: 0.3 }] }
     ],
     powers: [
       { id: 'blackmarket', level: 1, name: 'Black Market Sale', icon: '💰', cooldown: 8, text: 'Sell up to 20 oil at 1.5× the market price, without moving the price.', oil: 20, mult: 1.5 },
-      { id: 'smugglerun', level: 8, name: 'Smuggling Run', icon: '🏃', cooldown: 8, text: 'All your ships get +3 moves this turn, and their moves this turn cost no oil.', moves: 3 },
+      { id: 'smugglerun', level: 8, name: 'Smuggling Run', icon: '🏃', cooldown: 8, text: 'All your ships sail much faster (+1.8 speed) for 12s.', moves: 3 },
     ],
     mastery: [
       { name: 'Picked Clean', text: 'Destroyed enemy rigs and platforms near your ships leave plunder too.', effects: [{ player: 'plunderStructs', add: 1 }] },

@@ -9,16 +9,25 @@
 // The match settings come from the main menu's New game page (sessionStorage 'lrs-rts'); without them, a quick
 // 1-v-1 against a Normal computer.
 // ============================================================
-import { UNITS, PLATS, ROSTER, SUPPLY, PLAT_ORDER, BASE_LEVELS, QUARTERS_NEEDED_FROM, HQ_INCOME, MARKET, PUMP, UPKEEP_RATE } from './data.js';
+import { UNITS, PLATS, ROSTER, SUPPORT, SUPPLY, PLAT_ORDER, BASE_LEVELS, QUARTERS_NEEDED_FROM, HQ_INCOME, MARKET, PUMP, UPKEEP_RATE } from './data.js';
 import { newMatch } from './world.js';
-import { step, order, orderBuild, queueUnit, cancelQueue, canPlace, supplyOf, rates, byId, radiusOf, seen, oilCapOf, sellOil, upgradeBase, useAbility,
-  foundingCost, claimOf, slotsOf, usedSlots, platsOf, basesOf, nameOf, sellBonus, sellPrice, upgradeCost, players } from './sim.js';
-import { ud, pd, shipOk, shipLock, platOk, platLock, maxLevel, TECH, etaOf, rpIncome } from './tech.js';
+import { step, order, orderBuild, orderResume, queueUnit, cancelQueue, canPlace, supplyOf, rates, byId, radiusOf, seen, oilCapOf, sellOil, upgradeBase, useAbility,
+  foundingCost, claimOf, slotsOf, usedSlots, platsOf, basesOf, nameOf, sellBonus, sellPrice, upgradeCost, players, SATELLITE } from './sim.js';
+import { ud, pd, ps, shipOk, shipLock, platOk, platLock, maxLevel, TECH, etaOf, rpIncome, techCost } from './tech.js';
 import { powersOf, powerCd, usePower, COMMANDERS } from './powers.js';
 import { fixBlowout, EVENTS } from './events.js';
 import { openResearch, closeResearch, researchOpen, renderResearch } from './research.js';
+import * as R from './campaign/runner.js';
+import { campHud, showBriefing, showMissionResult, hidden, campaignKeys } from './campaignUI.js';
 import { aiStep } from './ai.js';
 import { render, renderMini, structSize } from './render.js';
+import { looksLike } from './ships5.js';
+import { HELP_HTML } from './help.js';
+import { activeProfile, awardGame, getProfile } from '../app/profile.js';
+import { earn, skirmishAchievements } from '../app/achievements.js';
+import { saveGame, loadGame, deleteSave, AUTO } from './saves.js';
+import * as NETM from './online.js';
+import { tagFx, logMsgs, clientFrame } from './netsync.js';
 
 const $ = s => document.querySelector(s);
 const cv = $('#rts'), mini = $('#mini');
@@ -26,16 +35,18 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const BUILD_KEYS = Object.fromEntries(PLAT_ORDER.map(k => [k, PLATS[k].code.length === 1 && /[A-Z]/.test(PLATS[k].code) ? PLATS[k].code : 'X']));
 
 function loadCfg() {
-  try { const c = JSON.parse(sessionStorage.getItem('lrs-rts') || 'null'); if (c?.players?.length) return c; } catch { /* (no saved settings) */ }
+  try { const c = JSON.parse(sessionStorage.getItem('lrs-rts') || 'null'); if (c?.players?.length || c?.mission || c?.online || c?.load) return c; } catch { /* (no saved settings) */ }
+  const q = new URLSearchParams(location.search).get('mission'); if (q) return { mission: q };
   return { size: 'small', mapType: 'classic', mirror: true, fog: 'on', events: 'light', victory: { postoil: true }, players: [{ seat: 'human', faction: 'navy', name: 'You', commander: 'hale', level: 8 }, { seat: 'ai', faction: 'tide', difficulty: 'normal', name: 'Free Tide', commander: 'auto' }] };
 }
 let CFG = loadCfg(), G;
 const V = { ctx: cv.getContext('2d'), cam: { x: 0, y: 0 }, cell: 26, w: 0, h: 0, dpr: 1, sel: new Set(), groups: {}, box: null, mouse: null, place: null, aim: null, amove: false,
   keys: new Set(), msgs: [], alerts: [], card: 'main', me: 0, all: false };
 
-function start() {
-  G = newMatch({ ...CFG, seed: Number.isInteger(CFG.seed) ? CFG.seed : undefined });
-  const me = G.players.findIndex(P => P.human);
+function start(given, loaded = false) {
+  G = given || (CFG.mission ? R.newMission(CFG.mission, CFG.choices || {}) : newMatch({ ...CFG, seed: Number.isInteger(CFG.seed) ? CFG.seed : undefined }));
+  V.pausedOnce = false; V.result = null; V.autoDropped = false;
+  const me = G.net ? G.net.seat : G.online ? G.online.hostSeat ?? 0 : G.players.findIndex(P => P.human);
   V.me = me < 0 ? 0 : me; V.all = me < 0;
   V.sel.clear(); V.groups = {}; V.over = false; V.terrain = null; V.miniBase = null; V.fogC = null; V.place = V.aim = null; V.amove = false; V.card = 'main'; V.alerts = []; V.msgs = []; V.hitSeen = 0;
   $('#over').classList.add('hidden'); $('#menu').classList.add('hidden'); closeResearch();
@@ -43,8 +54,15 @@ function start() {
   V.cell = Math.max(V.minCell, 26);
   const hq = basesOf(G, V.me).find(b => b.capital); if (hq) lookAt(hq.x + 4, hq.y);
   if (V.all) { V.cell = V.minCell; lookAt(G.m.W / 2, G.m.H / 2); say('Spectating: every seat is a computer.'); }
-  else {
+  else if (G.camp) {
+    const mine = G.units.filter(u => u.team === 0 && !u.locked);
+    if (!hq && mine.length) lookAt(mine[0].x + 4, mine[0].y);
+    if (loaded) { say('Loaded: press Space (or Resume) to carry on.'); setPause(true); return; }
+    setPause(false); showBriefing(G, () => setPause(false)); G.paused = true; $('#paused').classList.add('hidden');
+    return;
+  } else {
     select(G.units.filter(u => u.team === V.me && !UNITS[u.type].worker).map(u => u.id));
+    if (loaded) { say('Loaded: press Space (or Resume) to carry on.'); setPause(true); return; }
     say('Drill the oil: select a worker, right-click a deposit. Sell oil for money, build ships at your Admiralty.');
   }
   setPause(false);
@@ -70,6 +88,33 @@ function clampCam() {
 function lookAt(x, y) { V.cam.x = x - V.w / V.cell / 2; V.cam.y = y - V.h / V.cell / 2; clampCam(); }
 const world = e => { const r = cv.getBoundingClientRect(); return { x: V.cam.x + (e.clientX - r.left) / V.cell, y: V.cam.y + (e.clientY - r.top) / V.cell, sx: e.clientX - r.left, sy: e.clientY - r.top }; };
 
+// ---------- commands ----------
+// Online, a player's screen doesn't run the game: each command is tried on its own copy (so the screen
+// answers at once, and says why not) and sent to the host, which carries it out for real.
+const CLIENT = () => NETM.NET.role === 'client';
+function cmd(c, local) {
+  if (!CLIENT()) return local();
+  const n = G.msgs.length; let r;
+  try { r = local(); } finally { G.msgs.length = n; } // (the host's messages come back with the result)
+  if (r?.ok !== false) NETM.send(c);
+  return r;
+}
+const doOrder = (ids, o) => cmd({ k: 'order', ids, cmd: o }, () => order(G, ids, o));
+const doBuild = (worker, what, x, y) => cmd({ k: 'build', worker, what, x, y }, () => orderBuild(G, worker, what, x, y));
+const doResume = (ids, site) => cmd({ k: 'resume', ids, site }, () => orderResume(G, ids, site));
+const doQueue = (yard, type) => cmd({ k: 'queue', yard, type }, () => queueUnit(G, yard, type));
+const doCancel = (yard, i) => cmd({ k: 'cancel', yard, i }, () => cancelQueue(G, yard, i));
+const doUpgrade = base => cmd({ k: 'upgrade', base }, () => upgradeBase(G, base));
+const doFix = base => cmd({ k: 'fix', base }, () => fixBlowout(G, base));
+const doSell = n => cmd({ k: 'sell', n }, () => sellOil(G, V.me, n));
+const AUTO_KEEP = [null, 0.75, 0.5, 0.25, 0];
+const packN = t => UNITS[t].pack > 1 ? UNITS[t].pack + ps(G, V.me, 'packBonus') : 1; // (a Skiff Pack: boats per order)
+const autoLabel = f => f == null ? 'Auto: off' : `Auto: keep ${Math.round(f * 100)}%`;
+const doAbility = (src, id, x, y) => cmd({ k: 'ability', src, id, x, y }, () => useAbility(G, src, id, x, y));
+const doPower = (id, x, y) => cmd({ k: 'power', id, x, y }, () => usePower(G, V.me, id, x, y));
+const doRally = (yards, p) => cmd({ k: 'rally', yards: yards.map(y => y.id), x: p.x, y: p.y }, () => { for (const y of yards) y.rally = { x: p.x, y: p.y }; return { ok: true }; });
+const researchNet = c => { if (CLIENT()) NETM.send(c); };
+
 // ---------- picking things ----------
 const mine = e => e.team === V.me && !V.all;
 const canSee = e => mine(e) || V.all || G.cfg.fog === 'off' || (e.kind === 'unit' ? seen(G, V.me, e) : !!G.explored[V.me][(e.y | 0) * G.m.W + (e.x | 0)]);
@@ -84,9 +129,10 @@ function entityAt(p) {
   return best;
 }
 const selected = () => [...V.sel].map(id => byId(G, id)).filter(Boolean);
-const myUnits = () => selected().filter(e => e.kind === 'unit' && mine(e));
+const myUnits = () => selected().filter(e => e.kind === 'unit' && mine(e) && !e.locked);
 const myWorkers = () => myUnits().filter(u => UNITS[u.type].worker);
-const isYard = s => s.kind === 'struct' && s.built >= 1 && ((s.type === 'base' && s.capital) || s.type === 'drydock');
+const myFounders = () => myUnits().filter(u => UNITS[u.type].founder); // (a Flagship or the Tide Queen: founds rigs, builds no platforms)
+const isYard = s => (s.kind === 'struct' && s.built >= 1 && ((s.type === 'base' && s.capital) || s.type === 'drydock')) || (s.kind === 'unit' && UNITS[s.type].raftDock);
 const myYards = () => selected().filter(s => mine(s) && isYard(s));
 function select(ids, add) { if (!add) V.sel.clear(); for (const id of ids) V.sel.add(id); V.place = null; V.aim = null; V.amove = false; V.card = 'main'; hud(true); }
 function say(text, cls = '') { V.msgs.push({ t: performance.now(), text, cls }); }
@@ -102,7 +148,7 @@ cv.addEventListener('mousedown', e => {
   if (V.aim) return aimAt(p, e.shiftKey);
   if (V.amove) {
     V.amove = false; const us = myUnits().filter(u => UNITS[u.type].weapons.length).map(u => u.id);
-    const t = entityAt(p); if (t && !mine(t) && t.team !== V.me) order(G, us, { type: 'attack', target: t.id }); else order(G, us, { type: 'amove', x: p.x, y: p.y });
+    const t = entityAt(p); if (t && !mine(t) && t.team !== V.me) doOrder(us, { type: 'attack', target: t.id }); else doOrder(us, { type: 'amove', x: p.x, y: p.y });
     ping(p, '#ff8a7a'); hud(true); return;
   }
   V.box = { x0: p.sx, y0: p.sy, x1: p.sx, y1: p.sy, add: e.shiftKey };
@@ -149,41 +195,52 @@ const busy = u => (u.order.type === 'build' ? 1 : 0);
 function rightClick(p) {
   const us = myUnits(), yards = myYards();
   if (!us.length) {
-    if (yards.length) { for (const y of yards) y.rally = { x: p.x, y: p.y }; ping(p, '#ffd666'); say('Rally point set.'); }
+    if (yards.length) { doRally(yards, p); ping(p, '#ffd666'); say('Rally point set.'); }
     return;
   }
   const t = entityAt(p);
+  // one of your own ships (not one of these): escort it
+  if (t && t.kind === 'unit' && t.team === V.me && !us.includes(t)) {
+    doOrder(us.map(u => u.id), { type: 'escort', target: t.id }); ping(t, '#8ef0c8'); say(`Escorting the ${nameOf(t)}: they stay close and fight anything that comes near.`); hud(true); return;
+  }
+  // workers on one of your half-built rigs or platforms: go back and finish it
+  if (t && t.kind === 'struct' && t.team === V.me && t.built < 1 && myWorkers().length) {
+    const ws = myWorkers(), r = doResume(ws.map(u => u.id), t.id);
+    if (!r.ok) say(r.why, 'bad'); else { ping(p, '#ffd666'); say(`Back to work on the ${nameOf(t)} (${Math.round(t.built * 100)}% built).`); }
+    const rest = us.filter(u => !ws.includes(u)).map(u => u.id); if (rest.length) doOrder(rest, { type: 'move', x: p.x, y: p.y });
+    hud(true); return;
+  }
   if (t && t.team !== V.me && !G.players[V.me].allies.includes(t.team)) {
     const war = us.filter(u => UNITS[u.type].weapons.length);
-    if (war.length) { order(G, war.map(u => u.id), { type: 'attack', target: t.id }); ping(p, '#ff8a7a'); }
-    const rest = us.filter(u => !war.includes(u)); if (rest.length) order(G, rest.map(u => u.id), { type: 'move', x: p.x, y: p.y });
+    if (war.length) { doOrder(war.map(u => u.id), { type: 'attack', target: t.id }); ping(p, '#ff8a7a'); }
+    const rest = us.filter(u => !war.includes(u)); if (rest.length) doOrder(rest.map(u => u.id), { type: 'move', x: p.x, y: p.y });
     return;
   }
   // workers on a free deposit: drill it (a rig, or a Wellhead inside one of your claims)
-  const dep = G.m.deposits.find(d => Math.hypot(d.x - p.x, d.y - p.y) < 0.75 && (V.all || G.explored[V.me][(d.y | 0) * G.m.W + (d.x | 0)]));
+  const dep = G.m.deposits.find(d => !d.hidden && Math.hypot(d.x - p.x, d.y - p.y) < 0.75 && (V.all || G.explored[V.me][(d.y | 0) * G.m.W + (d.x | 0)]));
   const ws = myWorkers();
-  if (dep && ws.length && !G.structs.some(s => s.dep === dep.id && (s.type === 'base' || s.type === 'wellhead'))) {
+  if (dep && ws.length && !hidden(G, 'build') && !G.structs.some(s => s.dep === dep.id && (s.type === 'base' || s.type === 'wellhead'))) {
     const w = nearestWorker(p, ws), well = canPlace(G, V.me, 'wellhead', dep.x, dep.y);
-    const r = orderBuild(G, w.id, well.ok ? 'wellhead' : 'base', dep.x, dep.y);
+    const r = doBuild(w.id, well.ok ? 'wellhead' : 'base', dep.x, dep.y);
     if (!r.ok) say(r.why, 'bad'); else { ping(p, '#ffd666'); say(well.ok ? `Building a Wellhead ($${PLATS.wellhead.cost}).` : `Founding a base: an Outpost rig ($${foundingCost(G, V.me) - 0}).`); }
-    const rest = us.filter(u => u !== w).map(u => u.id); if (rest.length) order(G, rest, { type: 'move', x: p.x, y: p.y });
+    const rest = us.filter(u => u !== w).map(u => u.id); if (rest.length) doOrder(rest, { type: 'move', x: p.x, y: p.y });
     hud(true); return;
   }
-  order(G, us.map(u => u.id), { type: 'move', x: p.x, y: p.y }); ping(p, '#8ef0c8');
+  doOrder(us.map(u => u.id), { type: 'move', x: p.x, y: p.y }); ping(p, '#8ef0c8');
 }
 function ping(p, col) { G.fx.push({ kind: 'ping', x: p.x, y: p.y, col, t: 0, life: 0.5 }); }
 function placeAt(p, keep) {
-  const w = nearestWorker(p); if (!w) { say('Select a worker to build.', 'bad'); V.place = null; return; }
-  const r = orderBuild(G, w.id, V.place, p.x, p.y);
+  const w = nearestWorker(p, V.place === 'base' ? [...myWorkers(), ...myFounders()] : myWorkers()); if (!w) { say('Select a worker to build.', 'bad'); V.place = null; return; }
+  const r = doBuild(w.id, V.place, p.x, p.y);
   if (!r.ok) say(r.why, 'bad'); else { ping(p, '#ffd666'); if (!keep) { V.place = null; V.card = 'main'; } }
   hud(true);
 }
 function aimAt(p, keep) {
-  if (V.aim.kind === 'power') { const r = usePower(G, V.me, V.aim.id, p.x, p.y); if (!r.ok) say(r.why, 'bad'); else V.aim = null; hud(true); return; }
+  if (V.aim.kind === 'power') { const r = doPower(V.aim.id, p.x, p.y); if (!r.ok) say(r.why, 'bad'); else V.aim = null; hud(true); return; }
   const A = V.aim, srcs = A.srcs.map(id => byId(G, id)).filter(Boolean);
   const ready = srcs.filter(e => !(e.cds[A.id] > 0)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
   if (!ready.length) { say('Not ready yet.', 'bad'); return; }
-  const r = useAbility(G, ready[0].id, A.id, p.x, p.y);
+  const r = doAbility(ready[0].id, A.id, p.x, p.y);
   if (!r.ok) say(r.why || "Can't do that.", 'bad'); else if (!keep) V.aim = null;
   hud(true);
 }
@@ -194,7 +251,8 @@ function abilitiesOf(sel) {
   for (const e of sel) {
     if (!mine(e)) continue;
     let list = [];
-    if (e.kind === 'unit') list = ud(G, e.team, e.type).abilities.filter(a => a.kind === 'scan' || a.kind === 'strike');
+    if (e.kind === 'unit') list = ud(G, e.team, e.type).abilities.filter(a => ['scan', 'strike', 'mine', 'spoof', 'clean', 'assault', 'board', 'siphon'].includes(a.kind) || (a.kind === 'survey' && G.m.deposits.some(d => d.hidden)));
+    else if (e.type === 'base' && e.capital && G.players[e.team].research?.done?.satellites) list.push(SATELLITE);
     else if (e.built >= 1 && e.type !== 'base') { const d = PLATS[e.type]; if (d.recon) list.push({ ...d.recon, id: 'recon', name: 'Recon flight', kind: 'scan' }); if (d.strike && !d.strike.auto) list.push({ ...d.strike, id: 'strike', kind: 'strike' }); }
     for (const a of list) { const o = out.get(a.id) || { ...a, srcs: [] }; o.srcs.push(e.id); out.set(a.id, o); }
   }
@@ -202,8 +260,13 @@ function abilitiesOf(sel) {
 }
 function startAim(a) {
   V.place = null; V.amove = false;
-  V.aim = { id: a.id, kind: a.kind, range: a.range, area: a.kind === 'scan' ? (a.size || 3) / 2 + 0.6 : a.area || 1, srcs: a.srcs };
-  say(a.kind === 'scan' ? `${a.name}: click where to look (range ${a.range}).` : `${a.name}: click a target you can see (range ${a.range}).`);
+  if (a.kind === 'survey' || a.kind === 'mine') { // (no aiming: it searches round the ship / drops a mine where it is)
+    const src = a.srcs.map(id => byId(G, id)).find(e => e && !(e.cds[a.id] > 0)); if (!src) { say('Not ready yet.', 'bad'); return; }
+    const r = doAbility(src.id, a.id, src.x, src.y); if (!r.ok) say(r.why, 'bad'); hud(true); return;
+  }
+  V.aim = { id: a.id, kind: a.kind, range: a.range, area: a.kind === 'scan' ? (a.size || 3) / 2 + 0.6 : ['spoof', 'clean', 'assault', 'board', 'siphon'].includes(a.kind) ? 0.6 : a.area || 1, srcs: a.srcs };
+  say({ scan: `${a.name}: click where to look (range ${a.range}).`, spoof: `${a.name}: click where the fake contact should show (range ${a.range}).`, clean: `${a.name}: click an oil slick close by.`,
+    assault: `${a.name}: click an enemy base close by (its rig must be badly damaged${a.small ? ', and have no working platforms' : ''}).`, board: `${a.name}: click a badly damaged enemy ship right alongside.`, siphon: `${a.name}: click an enemy rig right next to the boat.` }[a.kind] || `${a.name}: click a target you can see (range ${a.range}).`);
   hud(true);
 }
 
@@ -213,7 +276,9 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   V.keys.add(e.key);
   const menuOpen = !$('#menu').classList.contains('hidden');
-  if (k === ' ') { e.preventDefault(); if (!G.over && !menuOpen) setPause(!G.paused); return; }
+  if (G.camp && campaignKeys(G, e)) return;
+  if (k === ' ') { e.preventDefault(); if (!G.over && !menuOpen) tryPause(); return; }
+  if (k === 'enter' && NETM.NET.role && !menuOpen) { e.preventDefault(); openChat(); return; }
   if (k === 'escape') {
     if (!$('#help').classList.contains('hidden')) { $('#help').classList.add('hidden'); return; }
     if (researchOpen()) { closeResearch(); return; }
@@ -230,43 +295,47 @@ window.addEventListener('keydown', e => {
     if (same) { const us = ids.map(id => byId(G, id)); lookAt(us.reduce((t, u) => t + u.x, 0) / us.length, us.reduce((t, u) => t + u.y, 0) / us.length); }
     return;
   }
-  if (e.key === 'Tab') { e.preventDefault(); if (V.all) return; researchOpen() ? closeResearch() : openResearch({ G, team: V.me, say }); return; }
+  if (e.key === 'Tab') { e.preventDefault(); if (V.all || hidden(G, 'research')) return; researchOpen() ? closeResearch() : openResearch({ G, team: V.me, say, net: researchNet }); return; }
   if (researchOpen() && k !== ' ') return;
-  if ((k === 'n' || k === 'm') && !e.ctrlKey && !V.all && !(V.card === 'build' && myWorkers().length)) { const w = powersOf(G, V.me)[k === 'n' ? 0 : 1]; if (w) { power(w); return; } }
+  if ((k === 'n' || k === 'm') && !e.ctrlKey && !V.all && !hidden(G, 'commander') && !(V.card === 'build' && myWorkers().length)) { const w = powersOf(G, V.me)[k === 'n' ? 0 : 1]; if (w) { power(w); return; } }
   if (k === 'home') { const hq = basesOf(G, V.me).find(b => b.capital); if (hq) { lookAt(hq.x, hq.y); if (!V.all) select([hq.id]); } return; }
   if (k === '.') { const idle = G.units.filter(u => mine(u) && UNITS[u.type].worker && u.order.type === 'idle'); if (!idle.length) { say('No idle workers.'); return; } V.idleI = ((V.idleI || 0) + 1) % idle.length; const w = idle[V.idleI]; select([w.id]); lookAt(w.x, w.y); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const sel = selected(), yards = myYards(), us = myUnits(), ws = myWorkers();
   // a worker's build menu
+  if (k === 'o' && !ws.length && myFounders().length) { startPlace('base'); return; }
   if (V.card === 'build' && ws.length) {
     if (k === 'o') { startPlace('base'); return; }
     const t = PLAT_ORDER.find(t => BUILD_KEYS[t].toLowerCase() === k); if (t) { startPlace(t); return; }
     return;
   }
-  if (yards.length) { const t = roster().find(t => UNITS[t].key.toLowerCase() === k); if (t) { buildShip(t); return; } }
+  if (yards.length && !hidden(G, 'shipyard')) {
+    if (k === 'g') { V.yardTab = V.yardTab === 'support' ? 'war' : 'support'; hud(true); return; } // (the yard's two tabs)
+    const t = roster().find(t => UNITS[t].key.toLowerCase() === k); if (t) { buildShip(t); return; }
+  }
   if (k === 'u') { const b = sel.find(s => mine(s) && s.type === 'base'); if (b) { upgrade(b); return; } }
-  if (k === 'b' && ws.length) { V.card = 'build'; hud(true); return; }
+  if (k === 'b' && ws.length && !hidden(G, 'build')) { V.card = 'build'; hud(true); return; }
   if (k === 'f') { const ab = abilitiesOf(sel)[0]; if (ab) { startAim(ab); return; } }
   if (k === 'a' && us.some(u => UNITS[u.type].weapons.length)) { V.amove = true; V.place = V.aim = null; say('Attack-move: click a spot (they fight anything on the way) or a target.'); return; }
-  if (k === 's' && us.length) { order(G, us.map(u => u.id), { type: 'stop' }); return; }
-  if (k === 'h' && us.length) { order(G, us.map(u => u.id), { type: 'hold' }); return; }
+  if (k === 's' && us.length) { doOrder(us.map(u => u.id), { type: 'stop' }); return; }
+  if (k === 'h' && us.length) { doOrder(us.map(u => u.id), { type: 'hold' }); return; }
 });
 window.addEventListener('keyup', e => V.keys.delete(e.key));
 window.addEventListener('blur', () => V.keys.clear());
 // your side's ships, without other commanders' exclusive ones
-const roster = () => ROSTER[G.players[V.me].side].filter(t => !UNITS[t].commander || UNITS[t].commander === G.players[V.me].cmd?.id);
+const roster = (tab = V.yardTab) => (tab === 'support' ? SUPPORT : ROSTER)[G.players[V.me].side].filter(t => !UNITS[t].commander || UNITS[t].commander === G.players[V.me].cmd?.id);
 function buildShip(type) {
   const yards = myYards().sort((a, b) => a.queue.length - b.queue.length);
   if (!yards.length) return;
-  const r = queueUnit(G, yards[0].id, type); if (!r.ok) say(r.why, 'bad');
+  const r = doQueue(yards[0].id, type); if (!r.ok) say(r.why, 'bad');
   hud(true);
 }
 function power(w) {
   if (powerCd(G, V.me, w.id) > 0) { say(`${w.name}: ready in ${Math.ceil(powerCd(G, V.me, w.id))}s.`, 'bad'); return; }
   if (w.target) { V.place = null; V.amove = false; V.aim = { kind: 'power', id: w.id, area: w.area ? w.area / 2 : w.size ? w.size / 2 : 0.8 }; say(`${w.name}: ${{ seen: 'click a spot you can see', any: 'click anywhere', tide: 'click a spot on your Tide', base: 'click an enemy base', struct: 'click an enemy platform' }[w.target]}.`); hud(true); return; }
-  const r = usePower(G, V.me, w.id, 0, 0); if (!r.ok) say(r.why, 'bad'); hud(true);
+  const r = doPower(w.id, 0, 0); if (!r.ok) say(r.why, 'bad'); hud(true);
 }
-function upgrade(b) { const r = upgradeBase(G, b.id); if (!r.ok) say(r.why, 'bad'); else say(`Upgrading to ${BASE_LEVELS[b.level + 1].name}.`); hud(true); }
+function upgrade(b) { const r = doUpgrade(b.id); if (!r.ok) say(r.why, 'bad'); else say(`Upgrading to ${BASE_LEVELS[b.level + 1].name}.`); hud(true); }
 function startPlace(t) {
   const cost = t === 'base' ? foundingCost(G, V.me) : PLATS[t].cost;
   if (G.players[V.me].money < cost) { say(`Needs $${cost}.`, 'bad'); return; }
@@ -274,17 +343,26 @@ function startPlace(t) {
   say(t === 'base' ? 'Click a free oil deposit to found a base there.' : t === 'wellhead' ? 'Click an oil deposit inside one of your claims.' : `Click a free square inside one of your claims (the dashed squares). Shift-click to place more.`);
   hud(true);
 }
-function setPause(on) { G.paused = on; $('#pause').textContent = on ? '▶ Resume' : '⏸ Pause'; $('#paused').classList.toggle('hidden', !on || !$('#menu').classList.contains('hidden')); }
+// online: only the host pauses (and not while it's still waiting for players)
+function tryPause() {
+  if (CLIENT()) { say('Only the host can pause.', 'bad'); return; }
+  if (NETM.hostPaused()) { say('Still waiting for players: the game starts when they are in.', 'bad'); return; }
+  setPause(!G.paused);
+}
+function setPause(on) { if (on) V.pausedOnce = true; G.paused = on; $('#pause').textContent = on ? '▶ Resume' : '⏸ Pause'; $('#paused').classList.toggle('hidden', !on || !$('#menu').classList.contains('hidden')); }
 function toggleMenu(force) {
   const m = $('#menu'), open = force ?? m.classList.contains('hidden');
   m.classList.toggle('hidden', !open);
+  if (NETM.NET.role) return; // (online the game carries on behind the menu)
   if (open) { V.wasPaused = G.paused; setPause(true); $('#paused').classList.add('hidden'); }
   else setPause(!!V.wasPaused);
 }
-$('#pause').onclick = () => { if (!G.over) setPause(!G.paused); };
+$('#pause').onclick = () => { if (!G.over) tryPause(); };
 $('#menu-btn').onclick = () => toggleMenu(true);
 $('#m-resume').onclick = () => toggleMenu(false);
 $('#m-restart').onclick = () => { CFG = { ...CFG, seed: undefined }; start(); };
+if (CFG.mission) $('#m-restart').textContent = '↻ Restart the mission';
+$('#help-body').innerHTML = HELP_HTML;
 $('#m-help').onclick = () => $('#help').classList.remove('hidden');
 document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { G.speed = +b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b)); });
 // the minimap: click or drag to look, right-click to send the selection
@@ -296,14 +374,20 @@ mini.addEventListener('mousedown', e => {
 });
 mini.addEventListener('contextmenu', e => {
   e.preventDefault(); const r = mini.getBoundingClientRect(), p = { x: (e.clientX - r.left) / r.width * G.m.W, y: (e.clientY - r.top) / r.height * G.m.H };
-  const us = myUnits(); if (us.length) order(G, us.map(u => u.id), { type: 'move', x: p.x, y: p.y }); else for (const y of myYards()) y.rally = p;
+  const us = myUnits(); if (us.length) doOrder(us.map(u => u.id), { type: 'move', x: p.x, y: p.y }); else doRally(myYards(), p);
 });
 // oil sales
 $('#res').addEventListener('pointerdown', e => {
-  if (e.target.closest('[data-research]')) { researchOpen() ? closeResearch() : openResearch({ G, team: V.me, say }); return; }
+  if (e.target.closest('[data-research]')) { researchOpen() ? closeResearch() : openResearch({ G, team: V.me, say, net: researchNet }); return; }
+  const a = e.target.closest('[data-autosell]');
+  if (a && !V.all) {
+    const P = G.players[V.me], f = AUTO_KEEP[(AUTO_KEEP.indexOf(P.autoKeep ?? null) + 1) % AUTO_KEEP.length];
+    cmd({ k: 'autosell', f }, () => { P.autoKeep = f; return { ok: true }; });
+    say(f == null ? 'Auto-sell off.' : `Auto-sell: every 6s, oil above ${Math.round(f * 100)}% of your storage is sold.`); hud(true); return;
+  }
   const b = e.target.closest('[data-sell]'); if (!b || V.all) return;
   const P = G.players[V.me], n = b.dataset.sell === 'all' ? Math.floor(P.oil) : +b.dataset.sell;
-  const before = Math.floor(P.oil), got = sellOil(G, V.me, n);
+  const before = Math.floor(P.oil), got = doSell(n);
   if (got > 0) say(`Sold ${before - Math.floor(P.oil)} oil for $${Math.round(got)}.`); else say('No oil to sell.', 'bad');
   hud(true);
 });
@@ -314,14 +398,15 @@ $('#card').addEventListener('pointerdown', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const d = b.dataset;
   if (d.unit) buildShip(d.unit);
-  else if (d.cancel) { cancelQueue(G, +d.yard, +d.cancel); hud(true); }
+  else if (d.cancel) { doCancel(+d.yard, +d.cancel); hud(true); }
+  else if (d.yardtab) { V.yardTab = d.yardtab; hud(true); }
   else if (d.place) startPlace(d.place);
   else if (d.menu) { V.card = d.menu; V.place = null; hud(true); }
   else if (d.upgrade) upgrade(byId(G, +d.upgrade));
-  else if (d.fix) { const r = fixBlowout(G, +d.fix); if (!r.ok) say(r.why, 'bad'); else say('Fixed: the rig is pumping again.'); hud(true); }
+  else if (d.fix) { const r = doFix(+d.fix); if (!r.ok) say(r.why, 'bad'); else say('Fixed: the rig is pumping again.'); hud(true); }
   else if (d.ability) { const a = abilitiesOf(selected()).find(a => a.id === d.ability); if (a) startAim(a); }
   else if (d.cmd === 'amove') { V.amove = true; say('Attack-move: click a spot or a target.'); }
-  else if (d.cmd) order(G, myUnits().map(u => u.id), { type: d.cmd });
+  else if (d.cmd) doOrder(myUnits().map(u => u.id), { type: d.cmd });
 });
 $('#cmdr').addEventListener('pointerdown', e => { const b = e.target.closest('[data-power]'); if (!b) return; const w = powersOf(G, V.me).find(w => w.id === b.dataset.power); if (w) power(w); });
 $('#sel').addEventListener('pointerdown', e => {
@@ -334,11 +419,35 @@ function weaponLine(w) {
   if (w.ram) return `💥 ${w.name}: rams for ${Math.round(w.dmg)}, then it's gone`;
   return `🎯 ${w.name}: ${Math.round(w.dmg)}${w.shots > 1 ? ` × ${w.shots}` : ''} dmg, range ${w.range}, every ${w.reload.toFixed(1)}s${w.area ? ' · splash' : ''}${w.subsOnly ? ' · subs only' : w.torpedo ? ' · torpedo (hits subs)' : ''}${w.air ? ' · air' : ''}`;
 }
+function abilityText(a) {
+  return {
+    scan: `Range ${a.range}. Reveals an area for a while.`, strike: `Range ${a.range}. ${Math.round(a.dmg)} dmg. Needs a target you can see.${a.needs ? ` Needs ${TECH[a.needs]?.name || a.needs} research.` : ''}`, survey: 'Finds uncharted oil round the ship.',
+    mine: `Drops a mine where the ship is (${a.max} out at a time). Enemies see it only close up or with sonar; it blows up on the first enemy ship that touches it.`,
+    spoof: `Range ${a.range}. A fake contact on everyone else's screen for ${Math.round(a.lasts)}s.`, clean: 'Clears part of an oil slick close by.',
+    assault: a.small ? 'Takes an enemy base with no working platforms (not an Admiralty).' : 'Takes an enemy base whose rig is at half health or less, with its platforms (not an Admiralty).',
+    board: 'Takes an enemy ship down to a third of its HP or less. A healthier crew drives the boarders off.', siphon: `Takes up to ${a.steal} oil from the enemy's tanks, from right next to one of their rigs.`,
+  }[a.kind] || '';
+}
 function unitTip(t) {
   const d = ud(G, V.me, t), lock = shipLock(G, V.me, t), lines = [`<b>${d.name}</b> <span class="muted">${d.cls || ''}</span>`, ...(lock ? [`<span class="bad">🔒 Needs: ${lock}</span>`] : []), `${money(d.cost)} · 🛢 ${d.oil} · ⚓ ${d.supply} supply · builds in ${secs(d.build)}`,
     `❤ ${d.hp} HP${d.armor ? ` · armor ${d.armor}` : ''} · speed ${d.speed.toFixed(1)} · sight ${d.sight}`];
   for (const w of d.weapons) lines.push(weaponLine(w));
-  for (const a of d.abilities) lines.push(a.kind === 'scan' ? `👁 ${a.name} (F): reveals an area up to ${a.range} away, every ${secs(a.cooldown)}` : a.kind === 'strike' ? `🚀 ${a.name} (F): ${Math.round(a.dmg)} dmg up to ${a.range} away, every ${secs(a.cooldown)}${a.money ? `, $${a.money}` : ''}${a.oil ? ` + ${a.oil} oil` : ''}` : `🔧 ${a.name}: mends ships within ${a.range}`);
+  for (const a of d.abilities.filter(a => !['scan', 'strike', 'aura'].includes(a.kind))) lines.push(`✨ ${a.name} (F): ${abilityText(a)}`);
+  if (d.jam) lines.push(`📶 Jams enemy scans within ${d.jam}; missiles aimed there can miss`);
+  if (d.mobileRig) lines.push('🛢 A mobile rig: stopped on a free deposit, it pumps it');
+  if (d.salvager) lines.push('⚓ Salvages wrecks next to it (half their price)');
+  if (d.command) lines.push(`🎖 Ships within ${d.command} get +1 range`);
+  if (d.swarmAura) lines.push(`🐝 Light Tide ships within ${d.swarmAura} hit 30% harder`);
+  if (d.founder) lines.push('🛠 Rig crews: can found a new rig (no platforms)');
+  if (d.raftDock) lines.push('🏗 A raft dock: builds ships wherever it is');
+  if (d.supplyAura) lines.push(`📦 Keeps Navy ships within ${Math.floor(d.supplyAura)} in supply`);
+  if (d.fuelLine) lines.push(`⛽ Fuel Line: ships within ${Math.floor(d.fuelLine)} get +0.3 speed`);
+  if (d.limit) lines.push(`☝ Only ${d.limit} at a time`);
+  if (d.look) lines.push(`🎭 Enemies see a ${UNITS[d.look].name} until they're within 3 squares`);
+  if (d.screen) lines.push('🛡 Screens: once every 6s takes a hit meant for a bigger ship nearby');
+  if (d.hitAndRun) lines.push('💨 Hit and run: keeps full speed while firing');
+  if (d.noFlash) lines.push('🕶 No muzzle flash: firing doesn\'t give it away');
+  for (const a of d.abilities.filter(a => ['scan', 'strike', 'aura'].includes(a.kind))) lines.push(a.kind === 'scan' ? `👁 ${a.name} (F): reveals an area up to ${a.range} away, every ${secs(a.cooldown)}` : a.kind === 'strike' ? `🚀 ${a.name} (F): ${Math.round(a.dmg)} dmg up to ${a.range} away, every ${secs(a.cooldown)}${a.money ? `, $${a.money}` : ''}${a.oil ? ` + ${a.oil} oil` : ''}` : `🔧 ${a.name}: mends ships within ${a.range}`);
   if (d.worker) lines.push('🛠 Builds rigs and platforms');
   if (d.submerged) lines.push('🌊 Submerged: seen only up close or by sonar');
   if (d.sonar) lines.push(`📡 Sonar: spots subs within ${d.sonar}`);
@@ -363,23 +472,25 @@ function hud(force) {
   const res = V.all ? `<span class="muted">Spectating</span> ${players(G).map(Q => `<span style="color:${Q.color}">${esc(Q.name)}${Q.out ? ' ✖' : ''}</span>`).join(' ')} <span class="muted">${mm}:${String(ss).padStart(2, '0')}</span>`
     : `<span class="money ${P.money < 0 ? 'bad' : ''}" title="Money. Net income per second: Admiralty +$${HQ_INCOME}, minus upkeep on ships and platforms">${money(P.money)} <small class="${income < 0 ? 'bad' : 'muted'}">${income >= 0 ? '+' : '−'}${Math.abs(income).toFixed(1)}/s</small></span>
     <span class="oil ${P.oil >= cap - 1 ? 'bad' : ''}" title="Oil in storage / capacity (Storage Tanks add more). Oil past the cap spills.">🛢 ${Math.floor(P.oil)}<small>/${cap}</small> <small class="muted">+${r.oil.toFixed(1)}/s</small></span>
-    <span class="market" title="What a barrel sells for now${price !== G.market.price ? ' (with your refinery and research bonuses)' : ''}. Every barrel you sell knocks it down a little; it recovers over time.">${trend} $${price.toFixed(1)}/bbl
-      <button data-sell="10">Sell 10</button><button data-sell="50">50</button><button data-sell="all">All</button></span>
+    <span class="market ${hidden(G, 'market') ? 'hidden' : ''}" title="What a barrel sells for now${price !== G.market.price ? ' (with your refinery and research bonuses)' : ''}. Every barrel you sell knocks it down a little; it recovers over time.">${trend} $${price.toFixed(1)}/bbl
+      <button data-sell="10">Sell 10</button><button data-sell="50">50</button><button data-sell="all">All</button>${P.research?.done?.auto_trading ? `<button data-autosell title="Automated Trading: click to choose how much oil to keep; the rest is sold every 6s">${autoLabel(P.autoKeep)}</button>` : ''}</span>
     <span class="supply ${sup.used >= sup.cap ? 'bad' : ''}" title="Supply used / cap: ${SUPPLY.hq} from the Admiralty, +${SUPPLY.quarters} per Crew Quarters, up to ${SUPPLY.max}">⚓ ${sup.used}/${sup.cap}</span>
-    ${researchChip(P)}
+    ${hidden(G, 'research') ? '' : researchChip(P)}
     <span class="muted">${mm}:${String(ss).padStart(2, '0')}</span>`;
   const resEl = $('#res'); if (resEl.innerHTML !== res) resEl.innerHTML = res;
-  selPanel(); cardPanel(); cmdrPanel(); eventsPanel(); renderResearch(); tip();
+  selPanel(); cardPanel(); cmdrPanel(); eventsPanel(); renderResearch();
+  if (G.camp) { R.update(G, { sel: selected(), groups: Object.fromEntries(Object.entries(V.groups).map(([k, ids]) => [k, ids.filter(id => byId(G, id))])), pausedOnce: V.pausedOnce }); campHud(G, V); }
+  tip();
 }
 function researchChip(P) {
   const r = P.research, cur = r.current && TECH[r.current];
   if (!cur) return `<button class="rchip idle" data-research data-tip="Nothing being researched. Tab opens the tech tree.">🔬 Pick research</button>`;
-  const eta = etaOf(G, V.me), pct = Math.floor((r.progress[cur.id] || 0) / [0, 12, 25, 50, 90, 150][cur.era] * 100);
+  const eta = etaOf(G, V.me), pct = Math.floor((r.progress[cur.id] || 0) / techCost(cur.id) * 100);
   return `<button class="rchip" data-research data-tip="Researching ${esc(cur.name)}: ${pct}%${eta !== Infinity ? `, about ${secs(eta)} to go` : ''}. ${(rpIncome(G, V.me).total / 6 * 60).toFixed(0)} points a minute. Tab opens the tech tree.">🔬 ${esc(cur.name)} <small>${pct}%</small><i style="width:${pct}%"></i></button>`;
 }
 // your commander and their powers (N, M)
 function cmdrPanel() {
-  const el = $('#cmdr'), P = G.players[V.me], c = !V.all && P.cmd && COMMANDERS[P.cmd.id];
+  const el = $('#cmdr'), P = G.players[V.me], c = !V.all && !hidden(G, 'commander') && P.cmd && COMMANDERS[P.cmd.id];
   let html = '';
   if (c) {
     html = `<div class="cm-name" data-tip="<b>${esc(c.name)}</b>: ${esc(c.title)}<br>${esc(c.text)}<br><span class=muted>Level ${P.cmd.level}: perks up to that level are on.</span>">${c.icon} ${esc(c.name)} <small>L${P.cmd.level}</small></div>`;
@@ -394,6 +505,7 @@ function cmdrPanel() {
 }
 // world events going on now
 function eventsPanel() {
+  if (hidden(G, 'world')) return;
   const el = $('#events'), list = [...(G.ev?.active || [])].filter(a => a.until > G.t);
   if (G.ev?.pending) list.unshift({ kind: G.ev.pending.kind, soon: G.ev.pending.at });
   const html = list.map(a => `<div data-tip="${esc(EVENTS[a.kind].desc)}">${EVENTS[a.kind].icon} ${EVENTS[a.kind].name} <small>${a.soon ? `in ${Math.ceil(a.soon - G.t)}s` : `${Math.ceil(a.until - G.t)}s left`}</small></div>`).join('');
@@ -404,12 +516,12 @@ function selPanel() {
   let html;
   if (!sel.length) html = `<div class="muted">${V.all ? 'Click anything to see what it is.' : 'Nothing selected. Drag a box round your ships, or click a base. <b>Home</b>: your Admiralty.'}</div>`;
   else if (sel.length === 1) {
-    const e = sel[0], P = G.players[e.team], own = mine(e);
-    const head = `<div class="sel-name"><span class="dot" style="background:${P.color}"></span>${esc(nameOf(e))} <span class="muted small">${own ? '' : esc(P.name)}</span></div>
-      <div class="sel-hp"><div style="width:${e.hp / e.max * 100}%"></div></div><div class="small">❤ ${Math.ceil(e.hp)} / ${Math.round(e.max)}${e.kind === 'struct' && e.built < 1 ? ` · <b>building ${Math.round(e.built * 100)}%</b>` : ''}</div>`;
+    const e = sel[0], P = G.players[e.team], own = mine(e), lt = looksLike(G, V.me, e), fake = lt !== e.type;
+    const head = `<div class="sel-name"><span class="dot" style="background:${P.color}"></span>${esc(fake ? UNITS[lt].name : nameOf(e))} <span class="muted small">${own ? '' : esc(P.name)}</span></div>
+      <div class="sel-hp"><div style="width:${e.hp / e.max * 100}%"></div></div><div class="small">❤ ${fake ? `${Math.ceil(e.hp / e.max * UNITS[lt].hp)} / ${UNITS[lt].hp}` : `${Math.ceil(e.hp)} / ${Math.round(e.max)}`}${e.kind === 'struct' && e.built < 1 ? ` · <b>building ${Math.round(e.built * 100)}%</b>` : ''}${own && e.lowSup ? ' · <b style="color:#ffb35c" title="Out of supply for 36s or more: 15% less damage. Sail back inside your claims or near a Supply Ship.">low on supplies</b>' : ''}</div>${e.kind === 'struct' && e.built < 1 && own && !G.units.some(u => u.order.site === e.id) ? '<div class="small" style="color:#ffd666">Nobody is building this. Select a worker and right-click it to finish it.</div>' : ''}`;
     let body = '';
     if (e.kind === 'unit') {
-      const d = ud(G, e.team, e.type);
+      const d = ud(G, e.team, lt);
       body = d.weapons.map(w => `<div class="small">${weaponLine(w)}</div>`).join('') + `<div class="small muted">⚓ ${d.supply} supply · speed ${d.speed.toFixed(1)} · sight ${d.sight}${d.armor ? ` · armor ${d.armor}` : ''}${d.submerged ? ' · submerged' : ''}${d.sonar ? ` · sonar ${d.sonar}` : ''}${own ? ` · ${e.order.type}` : ''}</div>`;
     } else if (e.type === 'base') {
       const dep = G.m.deposits.find(d => d.id === e.dep), lvl = BASE_LEVELS[e.level];
@@ -439,10 +551,12 @@ function cardPanel() {
     for (const t of PLAT_ORDER) { const d = PLATS[t], open = platOk(G, V.me, t), cost = pd(G, V.me, t).cost; html += `<button class="cmd ${open && P.money >= cost ? '' : 'dim'} ${open ? '' : 'locked'} ${V.place === t ? 'on' : ''}" data-place="${t}" data-tip="${esc(platTip(t))}"><span><b>${BUILD_KEYS[t]}</b> ${esc(d.name)}</span><small>${open ? `${money(cost)}${d.needsLevel > 1 ? ` · L${d.needsLevel}` : ''}` : '🔒 research'}</small></button>`; }
     html += '<button class="cmd" data-menu="main"><b>Esc</b> Back</button>';
   } else {
-    if (yards.length) {
+    if (yards.length && !hidden(G, 'shipyard')) {
+      const tab = V.yardTab === 'support' ? 'support' : 'war', nSup = roster('support').length;
+      if (nSup) html += `<div class="yard-tabs"><button class="${tab === 'war' ? 'on' : ''}" data-yardtab="war">Warships</button><button class="${tab === 'support' ? 'on' : ''}" data-yardtab="support">Support (${nSup})</button><small class="muted"><b>G</b> switches</small></div>`;
       for (const t of roster()) {
         const d = ud(G, V.me, t), open = shipOk(G, V.me, t), ok = open && P.money >= d.cost && P.oil >= d.oil && sup.used + d.supply <= sup.cap;
-        html += `<button class="cmd ${ok ? '' : 'dim'} ${open ? '' : 'locked'}" data-unit="${t}" data-tip="${esc(unitTip(t))}"><span><b>${UNITS[t].key}</b> ${esc(d.name)}</span><small>${open ? `${money(d.cost)} · 🛢${d.oil} · ⚓${d.supply}` : '🔒 research'}</small></button>`;
+        html += `<button class="cmd ${ok ? '' : 'dim'} ${open ? '' : 'locked'}" data-unit="${t}" data-tip="${esc(unitTip(t))}"><span><b>${UNITS[t].key}</b> ${esc(d.name)}</span><small>${open ? `${money(d.cost)} · 🛢${d.oil} · ⚓${d.supply * packN(t)}${packN(t) > 1 ? ` · ×${packN(t)}` : ''}` : '🔒 research'}</small></button>`;
       }
       html += `<div class="queue">${yards.map(y => y.queue.map((it, i) => `<button class="qi" data-yard="${y.id}" data-cancel="${i}" data-tip="Cancel (full refund)">${esc(UNITS[it.type].name)}<i style="width:${i ? 0 : it.t / UNITS[it.type].build * 100}%"></i></button>`).join('')).join('') || '<span class="muted small">Yard idle. Right-click the sea to set where new ships go.</span>'}</div>`;
     }
@@ -458,9 +572,10 @@ function cardPanel() {
     if (base?.blowUntil > G.t) html += `<button class="cmd" data-fix="${base.id}" data-tip="Pay to cap the blowout and get the rig pumping again now."><span>🔥 Fix blowout</span><small>$60</small></button>`;
     for (const a of abilitiesOf(sel)) {
       const ready = a.srcs.map(id => byId(G, id)).filter(e => e && !(e.cds[a.id] > 0)).length, cd = Math.min(...a.srcs.map(id => byId(G, id)?.cds[a.id] || 0));
-      html += `<button class="cmd ${ready ? '' : 'dim'}" data-ability="${a.id}" data-tip="<b>${esc(a.name)}</b><br>Range ${a.range}. ${a.kind === 'scan' ? 'Reveals an area for a while.' : `${Math.round(a.dmg)} dmg. Needs a target you can see.`}${a.money ? ` $${a.money}` : ''}${a.oil ? ` + ${a.oil} oil` : ''}"><span><b>F</b> ${esc(a.name)}</span><small>${ready ? `${ready} ready` : `ready in ${Math.ceil(cd)}s`}</small></button>`;
+      html += `<button class="cmd ${ready ? '' : 'dim'}" data-ability="${a.id}" data-tip="<b>${esc(a.name)}</b><br>${esc(abilityText(a))}${a.money ? ` $${a.money}` : ''}${a.oil ? ` + ${a.oil} oil` : ''}"><span><b>F</b> ${esc(a.name)}</span><small>${ready ? `${ready} ready` : `ready in ${Math.ceil(cd)}s`}</small></button>`;
     }
-    if (ws.length) html += '<button class="cmd" data-menu="build" data-tip="Build an oil rig (a new base) or a platform inside one of your claims."><span><b>B</b> Build…</span><small>rigs and platforms</small></button>';
+ if (!ws.length && myFounders().length && !hidden(G, 'build')) html += `<button class="cmd" data-place="base" data-tip="Found a new rig on a free oil deposit (${money(foundingCost(G, V.me))})."><span><b>O</b> Found a rig</span><small>${money(foundingCost(G, V.me))}</small></button>`;
+    if (ws.length && !hidden(G, 'build')) html += '<button class="cmd" data-menu="build" data-tip="Build an oil rig (a new base) or a platform inside one of your claims."><span><b>B</b> Build…</span><small>rigs and platforms</small></button>';
     if (us.length) {
       if (us.some(u => UNITS[u.type].weapons.length)) html += '<button class="cmd" data-cmd="amove" data-tip="Go there, fighting anything met on the way."><b>A</b> Attack-move</button>';
       html += '<button class="cmd" data-cmd="stop"><b>S</b> Stop</button><button class="cmd" data-cmd="hold" data-tip="Stay put; still fire at anything in range."><b>H</b> Hold</button>';
@@ -481,9 +596,11 @@ function tip() {
 }
 window.addEventListener('pointermove', () => tip());
 function feed() {
-  for (const m of G.msgs.splice(0)) if (m.team === V.me || m.team < 0 || V.all) say(m.text, /destroyed|repossess|debt|captured|blew/.test(m.text) || (m.team === -2 && m.from !== V.me) ? 'bad' : /Research complete/.test(m.text) ? 'good' : '');
-  const now = performance.now(); V.msgs = V.msgs.filter(m => now - m.t < 5500).slice(-5);
-  const html = V.msgs.map(m => `<div class="${m.cls}">${esc(m.text)}</div>`).join('');
+  const fresh = G.msgs.splice(0);
+  if (NETM.NET.role === 'host') logMsgs(G, fresh);
+  for (const m of fresh) if (m.team === V.me || m.team < 0 || V.all) say(m.text, /destroyed|repossess|debt|captured|blew/.test(m.text) || (m.team === -2 && m.from !== V.me) ? 'bad' : /Research complete/.test(m.text) ? 'good' : '');
+  const now = performance.now(); V.msgs = V.msgs.filter(m => now - m.t < (m.chat ? 12000 : 5500)).slice(-6);
+  const html = V.msgs.map(m => (m.chat ? `<div class="chat"><b style="color:${m.color}">${esc(m.chat)}:</b> ${esc(m.text)}</div>` : `<div class="${m.cls}">${esc(m.text)}</div>`)).join('');
   const el = $('#msgs'); if (el.innerHTML !== html) el.innerHTML = html;
 }
 // under fire: a warning (and a ping on the minimap) when something of yours is hit, at most every few seconds
@@ -505,15 +622,38 @@ $('#warn').onclick = () => { if (V.alertAt) lookAt(V.alertAt.x, V.alertAt.y); $(
 // ---------- the end ----------
 function checkOver() {
   if (V.over) return;
+  if (G.camp) { if (G.over && G.camp.outcome) { V.over = true; setTimeout(() => showMissionResult(G, { retry: () => start() }), 400); } return; }
   const P = G.players[V.me];
-  if (!V.all && P.out && !G.over && !V.outShown) { V.outShown = true; showOver('Defeat', 'Every one of your bases is gone.', true); return; }
+  if (!V.all && P.out && !G.over && !V.outShown) { V.outShown = true; showOver('Defeat', 'Every one of your bases is gone.', true, award(true)); return; }
   if (!G.over) return;
   V.over = true;
   const W = G.players[G.winner], won = !V.all && (G.winner === V.me || P.allies.includes(G.winner));
-  showOver(V.all ? `${W.name} wins` : won ? 'Victory' : 'Defeat', `${won ? 'You won' : `${W.name} won`}: ${G.how}. Time ${secs(G.t)}.`, false);
+  showOver(V.all ? `${W.name} wins` : won ? 'Victory' : 'Defeat', `${won ? 'You won' : `${W.name} won`}: ${G.how}. Time ${secs(G.t)}.`, false, award());
 }
-function showOver(title, text, canWatch) {
-  $('#over-title').textContent = title; $('#over-text').textContent = text;
+// commander XP, profile wins and skirmish achievements for the human seats (once per game and seat;
+// online, each screen awards only its own seat to the profile in use there)
+function award(onlyMe) {
+  if (G.camp || V.all || G.cfg.scenario) return '';
+  const sideWon = p => G.winner !== null && (G.winner === p || G.players[p].allies.includes(G.winner));
+  const lines = [];
+  const seats = NETM.NET.role || onlyMe ? [V.me] : G.players.filter(P => P.human).map(P => P.id);
+  for (const p of seats) {
+    const P = G.players[p]; if (!P?.human) continue;
+    const profId = NETM.NET.role ? activeProfile()?.id : P.profile; if (!profId) continue;
+    const st = { gameId: G.gameId, seed: G.cfg.seed, round: Math.floor(G.t / 12), winner: sideWon(p) ? p : -1,
+      players: G.players.map(Q => ({ seat: Q.ai ? 'ai' : 'human', ai: Q.ai ? { difficulty: Q.difficulty } : null, faction: Q.side, commander: Q.cmd,
+        stats: { captures: G.tally?.[Q.id]?.captures || 0 } })) };
+    try {
+      const r = awardGame(profId, st, p); if (!r) continue;
+      earn(profId, skirmishAchievements(st, p, getProfile(profId)), r.commander);
+      if (r.commander) lines.push(`+${r.xp} XP for ${COMMANDERS[r.commander].name}${r.after > r.before ? `: level ${r.after}!` : ''}`);
+    } catch (e) { console.warn('award', e); }
+  }
+  return lines.join(' · ');
+}
+function showOver(title, text, canWatch, extra = '') {
+  if (NETM.NET.role) { canWatch = canWatch && !CLIENT(); $('#again').classList.add('hidden'); if (NETM.NET.role === 'host' && G.over) NETM.clearSave(); }
+  $('#over-title').textContent = title; $('#over-text').textContent = text + (extra ? `\n${extra}` : ''); $('#over-text').style.whiteSpace = 'pre-line';
   $('#over-title').className = /Victory/.test(title) ? 'good' : /Defeat/.test(title) ? 'bad' : '';
   $('#watch').classList.toggle('hidden', !canWatch);
   $('#over').classList.remove('hidden');
@@ -525,27 +665,109 @@ $('#watch').onclick = () => { V.all = true; V.sel.clear(); $('#over').classList.
 let last = performance.now();
 function frame(now) {
   const real = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!G) { netBar(); requestAnimationFrame(frame); return; } // (a player's screen waiting for the host's first snapshot)
+  if (V.keepSel && G.units.length) { select(V.keepSel.filter(id => G.index.has(id))); V.keepSel = null; } // (back after the host came back: same selection)
+  if (V.lookHome) { const hq = basesOf(G, V.me).find(b => b.capital); if (hq) { V.lookHome = false; lookAt(hq.x + 4, hq.y); select(G.units.filter(u => u.team === V.me && !UNITS[u.type].worker).map(u => u.id)); } }
   // scrolling: arrow keys and the screen edges
   const pan = 18 / V.cell * 60 * real;
   if (V.keys.has('ArrowLeft')) V.cam.x -= pan; if (V.keys.has('ArrowRight')) V.cam.x += pan;
   if (V.keys.has('ArrowUp')) V.cam.y -= pan; if (V.keys.has('ArrowDown')) V.cam.y += pan;
   if (V.screen && document.hasFocus() && !V.box && !mid) { const m = 8; if (V.screen.x < m) V.cam.x -= pan; if (V.screen.x > V.w - m) V.cam.x += pan; if (V.screen.y < m) V.cam.y -= pan; if (V.screen.y > V.h - m) V.cam.y += pan; }
   clampCam();
-  if (!G.paused && !G.over) {
+  if (CLIENT()) clientFrame(G, now, real);
+  else if (!G.paused && !G.over && !R.talkPause(G)) {
     let left = real * G.speed;
     while (left > 0) {
       const dt = Math.min(1 / 30, left); left -= dt; step(G, dt);
+      if (G.camp) R.tick(G, dt);
       for (const P of G.players) if (P.ai) aiStep(G, P.id, dt);
     }
+    if (NETM.NET.role === 'host') tagFx(G);
   }
   if (!G.index) G.index = new Map([...G.units, ...G.structs].map(e => [e.id, e]));
   for (const id of [...V.sel]) if (!byId(G, id)) V.sel.delete(id);
   if (V.card === 'build' && !myWorkers().length) V.card = 'main';
   if (V.place && !myWorkers().length) V.place = null;
-  render(V, G); renderMini(V, G, mini); hud(); feed(); underFire(); checkOver();
+  render(V, G); renderMini(V, G, mini); hud(); feed(); underFire(); checkOver(); netBar();
   requestAnimationFrame(frame);
 }
-window.addEventListener('resize', resize);
-start();
+window.addEventListener('resize', () => { if (G) resize(); });
+
+// ---------- saving (offline games and missions) ----------
+// the autosave: every 30 seconds and when the page closes; a finished game's is dropped
+const autoName = () => (G.camp ? `Mission: ${R.missionOf(G)?.title || G.camp.id}` : `${G.players.filter(P => !P.neutral).map(P => (P.side === 'tide' ? 'Free Tide' : 'Navy')).join(' vs ')} · ${G.cfg.size || 'small'} map`);
+function autosave() {
+  if (!G || NETM.NET.role) return;
+  if (G.over) { if (!V.autoDropped) { V.autoDropped = true; deleteSave(AUTO); } return; }
+  if (G.t < 5) return;
+  saveGame(G, autoName(), 'auto');
+}
+setInterval(autosave, 30000);
+addEventListener('beforeunload', autosave);
+$('#m-save').onclick = () => {
+  if (NETM.NET.role) { say('Online games are saved by the host automatically.', 'bad'); return; }
+  const f = $('#m-saveform'), inp = $('#m-savename'); f.classList.toggle('hidden'); inp.value = `${autoName()} · ${secs(G.t)}`; inp.focus(); inp.select();
+};
+const saveNow = () => { const r = saveGame(G, $('#m-savename').value.trim() || autoName(), 'manual'); say(r.ok ? 'Saved.' : r.why, r.ok ? '' : 'bad'); $('#m-saveform').classList.add('hidden'); };
+$('#m-saveok').onclick = saveNow;
+$('#m-savename').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') saveNow(); if (e.key === 'Escape') $('#m-saveform').classList.add('hidden'); });
+
+// ---------- online ----------
+function netBar() {
+  if (!NETM.NET.role) return;
+  let bar = $('#netbar'); if (!bar) { bar = document.createElement('div'); bar.id = 'netbar'; bar.className = 'netbar'; document.body.appendChild(bar); bar.addEventListener('pointerdown', e => { if (e.target.closest('[data-netstart]')) NETM.startNow(); }); }
+  let dots = $('#netdots'); if (!dots) { dots = document.createElement('span'); dots.id = 'netdots'; dots.className = 'netdots'; $('#res').after(dots); }
+  // (the message and the buttons are kept apart, so a countdown ticking doesn't redraw a button under the cursor)
+  const html = NETM.barHtml(), cut = html.search(/<(button|a) /), msg = cut < 0 ? html : html.slice(0, cut), btns = cut < 0 ? '' : html.slice(cut);
+  if (!bar.firstChild) bar.innerHTML = '<span class="nb-msg"></span><span class="nb-btns"></span>';
+  const [m1, m2] = bar.children; if (m1._h !== msg) m1.innerHTML = m1._h = msg; if (m2._h !== btns) m2.innerHTML = m2._h = btns;
+  bar.classList.toggle('hidden', !html);
+  const d = G ? NETM.presenceHtml() : ''; if (dots._h !== d) dots.innerHTML = dots._h = d;
+  if (G) { G.hostWait = NETM.hostPaused(); $('#paused').classList.toggle('hidden', !G.paused || CLIENT() || NETM.hostPaused() || !$('#menu').classList.contains('hidden')); }
+}
+function openChat() {
+  let box = $('#chatin');
+  if (!box) {
+    box = document.createElement('input'); box.id = 'chatin'; box.className = 'chatin'; box.maxLength = 200; box.placeholder = 'Say something to everyone (Enter to send, Esc to cancel)';
+    document.body.appendChild(box);
+    box.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const t = box.value.trim(); if (t) NETM.sayChat(t); box.value = ''; box.blur(); box.classList.add('hidden'); }
+      if (e.key === 'Escape') { box.value = ''; box.blur(); box.classList.add('hidden'); }
+    });
+  }
+  box.classList.remove('hidden'); box.focus();
+}
+const chatLine = line => V.msgs.push({ t: performance.now(), chat: line.name, color: line.color, text: line.text });
+const netHooks = { say: (t, c) => say(t, c), chat: chatLine, bar: () => netBar() };
+function boot() {
+  const O = CFG.online;
+  // a saved game (Load game on the menu page)
+  if (CFG.load) {
+    const g = loadGame(CFG.load);
+    if (!g) { location.href = 'index.html'; return; }
+    CFG = g.camp ? { mission: g.camp.id, choices: g.camp.choices } : { ...g.cfg, seed: undefined }; // (what Restart starts)
+    if (CFG.mission) $('#m-restart').textContent = '↻ Restart the mission';
+    start(g, true); return;
+  }
+  if (!O) { start(); return; }
+  document.body.classList.add('online', O.role === 'host' ? 'net-host' : 'net-client');
+  if (O.role === 'host') {
+    let g = NETM.resumeSaved(O.gameId);
+    if (!g && O.resume) { location.href = 'index.html'; return; }
+    if (!g) { const { online, ...cfg } = CFG; g = newMatch(cfg); g.online = { code: O.code, gameId: O.gameId, hostSeat: O.hostSeat ?? 0, seats: O.seats }; }
+    else { g.online.code = O.code; say('Back in the game: everyone else is reconnecting.'); }
+    CFG = { ...CFG, online: { ...O, gameId: g.online.gameId, seats: g.online.seats } };
+    try { sessionStorage.setItem('lrs-rts', JSON.stringify({ online: { role: 'host', code: O.code, gameId: g.online.gameId, resume: true } })); } catch { /* */ } // (a reload resumes)
+    start(g);
+    NETM.hostGame(G, O.code, netHooks).catch(err => { say(`Couldn't host the game: ${err.message}`, 'bad'); });
+    return;
+  }
+  NETM.joinRts(O.code, { ...netHooks,
+    init: g => { const keep = G && { cam: { ...V.cam }, cell: V.cell, groups: V.groups, sel: [...V.sel] }; start(g); if (keep) { V.cam = keep.cam; V.cell = keep.cell; V.groups = keep.groups; clampCam(); V.keepSel = keep.sel; } else V.lookHome = true; },
+    fatal: msg => { NETM.NET.endMsg = msg; netBar(); },
+  });
+}
+boot();
 requestAnimationFrame(frame);
-window.__rts = { get G() { return G; }, V, start, cfg: () => CFG }; // (for testing)
+window.__rts = { get G() { return G; }, V, start, cfg: () => CFG, R, NET: NETM.NET, act: { order: (ids, o) => doOrder(ids, o), queue: (y, t) => doQueue(y, t) } }; // (for testing)

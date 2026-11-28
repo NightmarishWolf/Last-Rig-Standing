@@ -440,3 +440,238 @@ Everything since the oil rig cost cap ($400 maximum for a new rig base), newest 
   - **Rogue sub:** it hunts No Man's Sea, $450 bounty.
   - Active and coming events are listed at the top left; hover one for details.
 - **Computer players** follow a research plan for their faction, build Research Labs and a Dry Dock, fund research when they're rich, fix blowouts and use their powers.
+
+## 36. Finishing half-built rigs and platforms
+
+- Select a worker (or several) and **right-click one of your half-built rigs or platforms** to go back and finish it, keeping the progress made so far. Several workers on one site build it faster.
+- A half-built structure nobody is working on says so when you select it.
+- A worker called off a build it hadn't started yet now gives the money back (it used to be lost).
+
+## 37. The campaign in real time, batch 1: missions 1–3
+
+- **Campaign** is back on the main menu. Missions 1–3 (First Watch, The Quota, Convoy) play in the real-time game; 4–10 show "being converted". Your ranks and choices from the turn-based missions carry over.
+- **Bigger maps:** your hand-made maps are scaled up automatically (missions 1–5 ×4, 6–10 ×3), with smoothed coastlines; land at the map edge stays land, every channel stays open, and every mark scales with the map. The Map Maker has a new **⤢ Scale up** button (×2, ×3 or ×4) that does the same to any map.
+- **How a mission runs:**
+  - **Briefing** before it starts.
+  - **Comms box** at the top: who's talking, with their portrait, or your current orders. Enter or Next reads on. In missions 1–3 the game waits while people talk.
+  - **Goals card** at the top right: the objective and progress, the clock against par and any deadline, and secondary goals (crossed out once missed).
+  - **Markers** on the map show where to go. Unknown radar contacts show as "?".
+  - **Mission props** are drawn on the map: Rig 7, the Bracken village, the Allocation Terminal.
+  - **Hidden HUD parts:** a mission hides what it hasn't taught yet.
+- **Scoring:** par is game time (pausing doesn't count). Speed loses 5 of its 40 points for every tenth of par over. S+ is 100 points and 15% under par. The rewards are the same as before.
+- **Mission changes for real time:**
+  - **First Watch:** the turn and End-turn lessons became "your guns fire on their own", "right-click to attack" and "Space pauses (you can still give orders)". The skiff runs at half speed, heavy with stolen oil. Par 2:30.
+  - **The Quota:** the deposits on the bank are uncharted until the Survey Ship's **Deep Survey (F)** finds them. The quota is $8,000 within 10 minutes (par 5:30). The siphon skiff drains your tanks while it's tied up and runs from any ship within 7 squares.
+  - **Convoy:** the Hesper sails slowly whenever a warship is within 8 squares of her. The lessons are the Admiralty's yard, research (Tab), control groups (Ctrl+1) and escorting. Par 3:20, deadline 7 minutes.
+- **New in the real-time game, used by the missions:**
+  - **Escort:** right-click one of your own ships with others selected. They stay close and fight anything that comes near it.
+  - **Surveys** find uncharted oil.
+  - **Mission ships that sail themselves**, such as the Hesper.
+  - **Every ship in the game** can now appear in a mission.
+- **Fix:** a ship told to attack something it couldn't find a path closer to now sails straight at it instead of stopping.
+
+## 38. The campaign in real time, batch 2: missions 4–10
+
+- **All ten missions** now play in the real-time game. Maps are scaled up as before (missions 4–5 ×4, 6–10 ×3); none had to be redrawn. Your choices from earlier missions still carry forward.
+- **Pars and limits** (a turn-based round is now 20 seconds):
+  - **Driftwood:** par 4:00, deadline 8:00. Ships far from home run low on supplies after 18 seconds out of reach. Driftwood holds its fire until you attack, so you can still take it with a Beach Landing.
+  - **Reprisal:** hold until dawn (4:40), or drive Ruiz off (she pulls out at 35% strength). Par 4:00. A storm and fog roll in from 2:00 to 3:20.
+  - **Clean Sweep:** par 8:40, deadline 11:20. Tankers come every 1:20; lose three and the mission fails. Kade's first attack waits 2 minutes.
+  - **Bracken:** pump 900 oil by 10:00 (par 8:20). Ruiz's first attack waits 4 minutes. Your forward base is tougher and has a gun platform.
+  - **The Terminal:** hold until the Home Fleet arrives at 8:00 (par 7:20), or sink the Pyre. The Hesper calls in at 2:20, the Pyre at 4:00.
+  - **Open Water:** sink the three Brood Rafts (par 8:00, deadline 10:40). The rafts launch new boats every 40 seconds.
+  - **The Allocation:** break the Gate (two forts, each with one gun platform), then the order. Par 11:20, deadline 13:20. Ruiz's first attack waits 5 minutes. Vance's ships now fight any of Ruiz's boats near the Gate, as his briefing promises.
+- **Computer players in missions** have a ship limit (16 to 30, depending on the mission); their yards stop building at the limit.
+- **Crew Quarters:** a mission that starts you with a big squadron gives you enough free Crew Quarters (no upkeep) to keep building.
+- **Time limits** in goals read "4 min 40 s" instead of "4.666 minutes".
+
+## 39. Online play in real time (stage 3 of 5)
+
+- **🌐 Online is back on the main menu**, now for the real-time game. The turn-based online mode is gone.
+- **Lobby:**
+  - Same as before (host shares a code, players join, computer players can fill any seat), with the New game page's options: map size and type, seed, layout, world events, fog, commander levels, ways to win.
+  - **Teams:** the host puts each seat on Team A–D or no team. Teammates share what they see and win together. Start is disabled if everyone is on one team.
+  - On Start, everyone's browser opens the game page and reconnects there by itself.
+- **How it works:**
+  - The host's browser runs the game. Ten times a second it sends each player what their side can see, and only what changed since the last update (about 4–8 KB a second per player).
+  - A player's screen glides ships between updates. Its own clicks answer at once (the order shows, the ship is queued) and the host confirms or says why not.
+  - The host checks every command is about that player's own things. Ships out of sight, and other players' money and research, never reach a player's browser.
+- **In the game:**
+  - Only the host pauses and changes speed. Other players see "Paused by the host". The game carries on behind anyone's Esc menu.
+  - **Enter** opens the chat.
+  - Dots by the code at the top show who's online; a hollow dot means the computer is playing for them.
+- **At the start:** the host waits up to 45 seconds for everyone to connect, with a "Start without them" button. Anyone who doesn't arrive is played by the computer until they do.
+- **Drops:**
+  - A player who drops is played by the computer until they're back.
+  - Reloading the page, or Rejoin on the Online page, puts them back in their own seat.
+- **The host dropping:**
+  - The host's browser saves the game every 5 seconds.
+  - Reloading the page carries straight on. Closing it and opening the game again shows **Resume hosting CODE** on the Online page.
+  - Everyone else sees "Lost the host. Waiting for them to come back", reconnects by themselves, and keeps their camera and selection. If the host isn't back within 5 minutes, the game ends for them.
+- **Not included:** online campaign or co-op missions, and spectators.
+
+## 40. The remaining ships (stage 5 of 5)
+
+- **16 more ships in real time.** Research and commander requirements are as in the turn-based game.
+- **The yard card has two tabs, Warships and Support.** **G** switches between them, and each tab has its own letter keys. The ship keys are now Q W E R T Y A S D F H Z X C V: H replaces G.
+- **New warships:**
+  - **Nuclear Attack Sub:** submerged, with heavy torpedoes. **F** fires a long-range missile; it needs the research named in its tooltip (the same research is now checked for every ability that has one).
+  - **Dreadnought** and **Tide Queen:** one at a time. Light Tide ships within 3.5 squares of the Queen hit 30% harder.
+- **New support ships:**
+  - **Minelayer / Mine Junk:** **F** drops a mine where the ship is (3 / 4 out at a time). Enemies see a mine only within 2 squares, or by sonar. A mine blows up on the first enemy ship to touch it. Sonar ships sweep mines they find within 2 squares, one every 3 seconds.
+  - **Electronic Warfare Ship:** enemy scans and recon flights see nothing within its jamming range, and enemy missiles aimed there can miss (35%). **F** Spoof puts a fake "?" contact on everyone else's screen for 24 seconds.
+  - **Salvage Tender:** sunk ships leave **wrecks** for 90 seconds. A tender that stays next to one for 3 seconds salvages half its price.
+  - **Drillship / Rig Raft:** stopped on a free deposit, it pumps it at 70% of a rig's rate, with no base needed. **F** clears part of an oil slick.
+  - **Flagship:** ships within 3.5 squares get +1 range. It can also found a new rig (**O**), but builds no platforms. The Tide Queen can found rigs too.
+  - **Amphibious Assault Ship:** **F** takes an enemy base whose rig is at half health or less, along with its finished platforms. Ortiz's perks apply. An Admiralty can't be taken unless you have Decapitation.
+  - **Landing Craft** (Ortiz only): takes a base with no working platforms.
+  - **Boarding Skiff:** **F** next to an enemy ship at a third of its HP or less takes it. Against a healthier ship, the boarders are driven off and the skiff is hurt. Submarines can't be boarded.
+  - **Brood Raft** (Ruiz only): a yard that sails.
+  - **Ghost Boat** (Nyx only): **F** next to an enemy rig siphons oil from their tanks. With Phantoms, only sonar finds it.
+  - **Decoy Barge:** looks like a Destroyer to enemies, HP bar included, until one of their ships is within 3 squares. Online, the other player's browser only ever gets "Destroyer".
+- **Left out:** the Tanker, Oil Barge and Supply Ship (their job is the turn-based fuel rules) and the Icebreaker (no pack ice in real time).
+- **Perks that were ignored until now:**
+  - **Corvette screen:** once every 6 seconds, a corvette takes a hit meant for a bigger ship within 2 squares.
+  - **Muzzle flash:** a ship that fires is visible for 2 seconds to the side it fired on. This applies to submarines too. The Q-Ship has no flash.
+  - **Hit and run:** ships move at 85% speed for 1.5 seconds after firing. The Hydrofoil and Lancer keep full speed.
+- **Computer players:** they research the support techs and keep one or two of each support ship.
+  - Minelayers mine the water round home.
+  - Drillships and Rig Rafts park on free deposits away from enemies.
+  - Boarders, marines and Ghost Boats go after damaged ships, battered bases and enemy rigs.
+  - The rest sail with the fleet.
+- **Online:** mines, wrecks and fake contacts are sent only to the players who should see them.
+- **Mission 9:** the Brood Rafts aren't used as yards by the computer, so the mission plays as before.
+
+## 41. Faster big matches
+
+- Research bonuses were worked out again on almost every calculation (each one counted every finished tech). The count is now taken once per game tick, and whenever a tech finishes. In a late four-player match with everything researched, the simulation runs about twice as fast (4 minutes of game: 33 s → 15 s in the test). The numbers themselves don't change.
+
+## 42. Real time only: the turn-based game is gone
+
+- **Removed:**
+  - The turn-based game: its screen, rules engine, bots and ten turn-based missions.
+  - Simultaneous rounds and the turn timer.
+  - The old tutorial coach.
+  - Turn-based online play (passing moves, out-of-sync checks).
+  - Replays and the turn-based Load game page.
+  - The code went from about 28,500 lines to about 13,000.
+- **What stays in your browser:** old turn-based saves and replays aren't deleted, just no longer read. Profiles, commander levels, campaign ranks and achievements stay.
+- **Kept and trimmed:**
+  - `js/data/` (all the numbers the real-time game converts).
+  - `js/engine/`, cut down to what real time uses: map generation (`mapgen.js`, plus terrain and map types), research and the bonus rules. Every map is the same as before for the same seed, size, player count, type and layout (checked for all 384 combinations).
+  - The menu page is now only menus: New game, Load game, Online, Campaign, Commanders, Achievements, How to play, Balance lab, Map maker.
+- **New: saved games.**
+  - The **autosave** keeps the game you were last playing, updated every 30 seconds and when the page closes. **▶ Continue** on the main menu opens it.
+  - **💾 Save game** in a game's Esc menu keeps up to 10 named saves.
+  - Main menu → **Load game** loads, renames, deletes, downloads and imports saves.
+  - Campaign missions can be saved too. A loaded game starts paused.
+- **New: the Balance lab for real time.**
+  - It plays computer-vs-computer real-time matches in the background (about 10–40 s per 20-minute match).
+  - Settings: map size and type, world events, fog, a time limit, and each seat's faction, commander, level and difficulty.
+  - Results: win rates by faction, commander and seat (and map position); how games end and their average length; and a ship table (built, lost, how often the side that built it won).
+  - Results download and can be added back in.
+  - `tools/simulate.mjs` plays the same matches from the command line.
+- **How to play** (main menu) shows the real-time controls and rules: the same text as the in-game help, now kept in one place (`js/rts/help.js`).
+- **Ship tallies:** the simulation now counts ships built and lost per side (the Balance lab reads them).
+- **World events** describe their timing in minutes and seconds instead of rounds.
+
+## 43. Admiral+, real-time wording, teams on New game, faster pathfinding
+
+- **Admiral+ is its own level** above Hard. It thinks every 0.3 s (Hard: 0.4 s) and attacks in waves 30% sooner than Normal (Hard: 20%). It also cheats: +$300 at the start, 15% more oil, 20% more research, and its ships build 15% faster. It still never sees through fog. In 12 lab games against Hard on small maps it won 11 (average 3.4 minutes).
+  - The numbers are `AI_BONUS` in `js/rts/data.js` and `LEVEL` in `js/rts/ai.js`.
+  - Hard and Admiral+ now describe what they really do in real time. Hard has no head start.
+- **Turn and round wording is now in seconds** (one turn = 6 s, one round = 12 s), using the real-time numbers. This covers:
+  - Commander perks and powers, and the Commanders page: power recharge in seconds; the exclusive ship's real HP, speed, build time and weapons.
+  - Research descriptions and the research screen's effect lines (+0.6 speed, +40 HP, +4 armor, build 5.4 s faster, research a minute, HP a second).
+  - Platform descriptions, ship passives, the Tide's description and the Conquest tooltip.
+  - A few texts that described turn-based rules the real-time game plays differently were rewritten to match it. Examples: the Dry Dock (a second yard that repairs about 13 HP a second), Storage Tanks (+90 oil) and Full Broadside (reload now, fire twice as fast for 6 s).
+- **Teams on the New game page:** every seat has team buttons (no team, or 1–4). Allies share sight and win together. Start is blocked if everyone is on one team.
+- **Faster pathfinding:**
+  - The route search reuses its memory and uses a typed heap.
+  - Ships in a group share a route.
+  - A chasing ship looks for a new route only when its target has really moved.
+  - A 4-player, 4-minute busy match runs in about 10 s instead of 15 s, with about a third as many route searches.
+  - Routes are unchanged: 1044 of 1200 test routes are identical, and the rest are equal-length ties.
+- **Commander XP and skirmish achievements are back.** When the turn-based game was removed, finished real-time games stopped counting. Now, when a game ends (or when you're knocked out), each human seat's profile gets:
+  - the game and the win (or loss), for its faction and commander;
+  - commander XP: 8 for every 12 s played (up to 1,200, reached at 30 minutes), plus 400 for a win, scaled by the opponents' difficulty;
+  - the skirmish achievements, with pop-ups.
+  - The game-over box shows the XP and any new level. An allied win counts as a win. Online, each player's own screen awards their own profile. Campaign missions are unchanged.
+  - Short War now reads "6 minutes or less" (it was 30 rounds). Prize Crew counts bases your marines capture.
+
+## 44. Navy Logistics, Skiff Packs, plunder, and perks that now do something
+
+- **Navy Logistics works in real time.** A Navy ship is in supply when it's inside your base claims or near a Supply Ship (4 squares). In supply, once it hasn't been hit for 5 s, it repairs about 7 HP a second. After 36 s out of supply it is *low on supplies*: 15% less damage, shown in orange on the selected ship. The numbers are `LOGISTICS` in `js/rts/sim.js`.
+- **Skiff Packs:** one order builds 2 Skiffs (the build button shows ×2 and the supply for both).
+  - Big Litters and Bigger Packs each add 1 boat. Born Ready makes packs build 40% faster.
+  - Upkeep and wreck value are per boat.
+- **Plunder (Free Tide):** an enemy ship that sinks within 3 squares of a Free Tide ship pays that side 20% of its price. Tankers and barges also give 30 oil. The wreck is worth that much less.
+  - Nyx's Fence (+25%, and oil from every ship), Long Arms (+2 squares) and Picked Clean (rigs and platforms too) now work.
+  - So do the research Black Market, Wrecker Crews and King's Ransom.
+- **Oil perks became speed:**
+  - Smuggling Runs: +0.3 speed off the Tide.
+  - Slipstreams: +0.3 speed on the Tide.
+  - Fuel Line: ships near a Tanker, Supply Ship, Barge or Q-Ship get +0.3 speed.
+- **Automated Trading:** an Auto button next to Sell. It keeps 75%, 50%, 25% or 0% of your storage, and every 6 s it sells the rest.
+- **Satellite Reconnaissance:** select your Admiralty for a Satellite pass, which reveals a 7×7 area anywhere every 24 s.
+- **Quick Turnaround** now really cuts the Assault Ship's reload, from 18 s to 12 s.
+- Research screen lines for packs, plunder and boarding now show the real numbers.
+
+## 45. The research tree grows out of your faction
+
+- **A round tech tree** replaces the era grid. Your faction (Coalition Navy or Free Tide) sits in the middle, and the branches grow out of it.
+  - Each tech hangs off a tech it needs: one in its own branch if it can, the furthest out if there's a choice.
+  - Small square tiles; the layout settles once, the same every time.
+- **Colours:**
+  - Tile borders: gold when researched, blue while researching, faint dashed blue with a number when queued, grey when not yet, and dark red with ✖ when a doctrine choice has closed it.
+  - Lines: gold when they start from a researched tech (or from the core), so a gold line leads to something you can research now; grey otherwise.
+- **Hover:** everything the tech needs gets a green border. Other prerequisites besides the one it hangs off also get a dashed green line. Doctrine rivals get a red border, and the card shows what the tech does, its price and how long it takes.
+- **Drag** to move, **scroll** to zoom, **double-click** to see the whole tree. Clicking works as before.
+- **Eras are gone.** Every tech has its own price based on how useful its effects are. The total is scaled to what all the techs cost before, from 15 to 145 points.
+  - The prices are `TECH_COST` in `js/data/research.js`; edit them freely.
+  - `node tools/tech-prices.mjs` prints old → suggested prices with each tech's usefulness score. Its weights are at the top of the file; `node tools/tech-prices.mjs write` writes new suggestions.
+  - The computer players now research their cheapest available tech first.
+- **Spread out (45b):** longer lines, stronger push between tiles, and a final pass so no two tile centres are closer than 58 px (about a tile's width of space between them). The tiles are a little bigger, and the view fits the tree itself, so it fills the screen.
+- **Spread out more (45c):** lines 96 px, at least 84 px between tile centres, stronger push apart. The tree now opens zoomed in on your faction (75%) so the tiles stay readable; drag to look round it, and double-click to see the whole tree. `L`, `MIN` and `OPEN_ZOOM` are in `js/rts/research.js`.
+- **Lines stay inside a branch (45d):** a tech hangs off a tech in its own branch only. One that needs only other branches' techs grows straight off the faction core. Prerequisites from other branches have no line; they light up green when you hover. The dashed hover lines are gone.
+- **One spoke per branch (45e):** the faction core now has exactly one line to each branch, ending at a round gold hub with the branch's icon (hover it for the name). The techs that need nothing else in their branch hang off that hub instead of the core.
+
+## 46. Research tweaks
+
+- **The last techs that did nothing now do something:**
+  - Signals Intelligence: an enemy ship that fires on you stays in sight for 6 s instead of 2.
+  - Forward Bases / Floating Docks: new rig bases cost 15% less (there are no forward ports in real time).
+  - Port Expansion: bases claim 1 square further.
+- **Endurance Doctrine** was much weaker than its rival Speed Doctrine, since ships burn no oil sailing. It now gives 30% less oil to build and 20% less upkeep (was 10%).
+- **Doctrine rivals cost the same** (their average), so the choice is about what they do. For example, Quantity and Quality are now both 95, Expansion and Consolidation both 75.
+- Prices were re-suggested with these changes (`node tools/tech-prices.mjs`).
+
+## 47. A counter to swarms, and the last dead perks
+
+- **Corvette: Flak Gun.** Now 32 damage, plus 60% to every enemy within 1.4 squares of the target (the Navy had no splash weapon above water). In even-money fights in open water:
+  - 4 Corvettes vs 10 Skiffs: the Navy wins 4 of 6 (was 0 of 6).
+  - Patrol Boats still lose every time to Skiffs.
+  - Corvettes vs Gunboats is now about even.
+  - Weapons can now set their own splash radius (`splash` in `js/data/ships.js`).
+- **The computer counters swarms.** It remembers the biggest swarm of small enemy boats it has seen lately (no peeking through fog). From 4 boats up it increasingly builds ships that splash: Corvettes for the Navy; Fireships and Burning Oil for the Free Tide.
+- **Commander perks that did nothing now work:**
+  - Ruiz's Busy Docks: Raft Docks work on two ships at once.
+  - Ruiz's Everyone Looks: Skiffs survey for free.
+  - Ortiz's Spoils of War: capturing a base pays 10% of its platforms' value.
+  - Ortiz's Under Fire: marines can land once the rig is down to 10% more of its HP. There's no defending-ship rule in real time, so the old text did nothing.
+
+## 48. Navy vs Free Tide balance pass
+
+Lab runs of 24 games, Normal computers, small maps. Each matchup is Navy vs Free Tide; figures are Navy wins.
+
+| Matchup | Before | After |
+|---|---|---|
+| No commanders | 17–33% | 42% (two map seeds) |
+| Hale vs Ruiz | 0% | 25% |
+| Vance vs Kade | 25–29% | 29% |
+
+- **Swarm Call (Ruiz)** was the biggest single cause. It gave 3 free Skiffs every 48 s (about $5.60 a second of free boats), and with it Ruiz won every game. It now launches 2 Skiffs and recharges in 84 s.
+- **Fireship:** the ram does 108 damage (was 144) to everything in its blast. The computer Free Tide was building 15–20 a game, and they wiped out clumps of Patrol Boats.
+- **Skiff Pack:** $180 for 2 boats (was $150).
+- **Ruiz's Tough Little Boats:** light boats get +20 HP (was +40, which doubled a Skiff's HP).
+- **Patrol Boat:** $115 (was $130). It was the Navy's mainline boat but the worst value for money in the early game.

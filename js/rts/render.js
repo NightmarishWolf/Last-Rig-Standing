@@ -10,6 +10,9 @@ import { SPRITES, shipSVG } from '../ui/board/shipart.js';
 import { structSVG, hasStructArt } from '../ui/board/structart.js';
 import { UNITS, PLATS, SPRITE_K, BASE_LEVELS } from './data.js';
 import { radiusOf, seen, TEAM_COLORS, claimOf } from './sim.js';
+import { looksLike } from './ships5.js';
+import { drawProps, drawMarkers } from './campaign/props.js';
+import * as R from './campaign/runner.js';
 
 const pics = new Map();
 function pic(key, svg, w, h) {
@@ -46,7 +49,7 @@ export function render(V, G) {
 
   // oil deposits nobody's drilling (seen once explored); a ring shows what's left in them
   for (const d of m.deposits) {
-    if (!onScr(d.x, d.y) || !explored(d.x, d.y)) continue;
+    if (d.hidden || !onScr(d.x, d.y) || !explored(d.x, d.y)) continue;
     if (G.structs.some(s => s.dep === d.id && (s.type === 'base' || s.type === 'wellhead') && (mates(s.team) || explored(s.x, s.y)))) continue;
     const r = cell * 0.3, X = sx(d.x), Y = sy(d.y), dry = d.reserves <= 0;
     g.fillStyle = dry ? 'rgba(120,120,120,.6)' : 'rgba(18,10,2,.85)'; g.beginPath(); g.ellipse(X, Y, r * 1.5, r * 1.1, 0.3, 0, Math.PI * 2); g.fill();
@@ -55,6 +58,8 @@ export function render(V, G) {
     if (cell >= 16) { g.fillStyle = '#1a1005'; g.font = `bold ${Math.round(cell * 0.28)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.type[0].toUpperCase(), X, Y + 1); }
   }
 
+  // mission props (Rig 7, a village, the Terminal...): under everything else, where you've explored
+  if (G.camp) drawProps(g, R.props(G).filter(p => explored(p.x, p.y)), sx, sy, cell);
   // the Tide: a faint wash of the owner's colour round Free Tide bases (and Leviathans)
   for (const P of G.players) {
     if (P.side !== 'tide' || !G.tide?.[P.id]?.length || (!mates(P.id) && !all && !G.tide[P.id].some(t => visible(t.x, t.y)))) continue;
@@ -104,19 +109,46 @@ export function render(V, G) {
     if (s.hitAt && G.t - s.hitAt < 0.15) { g.strokeStyle = 'rgba(255,90,70,.8)'; g.lineWidth = 2; g.strokeRect(X - size / 2, Y - size / 2, size, size); }
   }
 
+  // wrecks (where you can see), mines (yours; theirs once you've found them), spoofed contacts
+  for (const w of G.wrecks || []) {
+    if (!onScr(w.x, w.y, 2) || !visible(w.x, w.y)) continue;
+    const [sw, sh] = SPRITES[w.type] || [2, 1], k = SPRITE_K * cell, p = shipPic(w.type, '#5a5a5a'), fade = Math.min(1, (w.until - G.t) / 10);
+    g.save(); g.translate(sx(w.x), sy(w.y)); g.rotate(w.a || 0); g.globalAlpha = 0.35 * fade;
+    if (p) g.drawImage(p, -sw * k / 2, -sh * k / 2, sw * k, sh * k);
+    g.restore();
+  }
+  for (const mn of G.mines || []) {
+    if (!onScr(mn.x, mn.y, 1) || !(all || mates(mn.team) || (mn.seenBy || []).includes(me) || G.net?.client)) continue;
+    const X = sx(mn.x), Y = sy(mn.y), r = Math.max(3, cell * 0.16);
+    g.strokeStyle = colOf(G, mn.team); g.lineWidth = Math.max(1, cell * 0.05);
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(X - Math.cos(a) * r * 1.7, Y - Math.sin(a) * r * 1.7); g.lineTo(X + Math.cos(a) * r * 1.7, Y + Math.sin(a) * r * 1.7); g.stroke(); }
+    g.fillStyle = '#1b1f24'; g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
+  for (const sp of G.spoofs || []) {
+    if (!onScr(sp.x, sp.y, 2)) continue;
+    const X = sx(Math.round(sp.x / 2) * 2), Y = sy(Math.round(sp.y / 2) * 2), r = Math.max(9, cell * 0.6);
+    if (mates(sp.team)) { g.strokeStyle = 'rgba(180,200,255,.45)'; g.setLineDash([3, 4]); g.lineWidth = 1.5; g.beginPath(); g.arc(sx(sp.x), sy(sp.y), r, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); continue; } // (your own fake: a faint ring)
+    if (visible(sp.x, sp.y)) continue; // (they can see there's nothing)
+    g.fillStyle = 'rgba(255,120,100,.25)'; g.strokeStyle = '#ff8a7a'; g.lineWidth = 2; g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#ffd0c8'; g.font = `bold ${Math.round(r * 1.2)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', X, Y + 1);
+  }
+
   // ships
   for (const u of G.units) {
     if (!onScr(u.x, u.y)) continue;
     if (!mates(u.team) && !(V.all ? true : seen(G, me, u))) continue;
-    const d = UNITS[u.type], [sw, sh] = SPRITES[u.type], k = SPRITE_K * cell, X = sx(u.x), Y = sy(u.y);
+    const lt = all ? u.type : looksLike(G, me, u); // (a decoy, to its enemies)
+    const d = UNITS[lt], [sw, sh] = SPRITES[lt], k = SPRITE_K * cell, X = sx(u.x), Y = sy(u.y);
     if (V.sel.has(u.id)) ring(g, X, Y, radiusOf(u) * cell * 1.2, mates(u.team));
-    const p = shipPic(u.type, colOf(G, u.team));
+    const p = shipPic(lt, colOf(G, u.team));
     g.save(); g.translate(X, Y); g.rotate(u.a);
     if (d.submerged) g.globalAlpha = 0.45;
     if (p) g.drawImage(p, -sw * k / 2, -sh * k / 2, sw * k, sh * k);
     else { g.fillStyle = colOf(G, u.team); g.fillRect(-sw * k / 2, -sh * k / 3, sw * k, sh * k / 1.5); }
     g.restore();
     if (V.sel.has(u.id) || u.hp < u.max) bar(g, X, Y - radiusOf(u) * cell - 7, Math.max(18, radiusOf(u) * cell * 1.8), u.hp / u.max, hpCol(u.hp / u.max));
+    if (u.drilling && mates(u.team) && cell >= 8) badge(g, X + radiusOf(u) * cell, Y - radiusOf(u) * cell, Math.max(6, cell * 0.22), '🛢', '#ffd666');
+    if (u.queue?.length && mates(u.team)) bar(g, X, Y + radiusOf(u) * cell + 5, Math.max(18, radiusOf(u) * cell * 1.8), u.queue[0].t / UNITS[u.queue[0].type].build, '#2bb3a3');
     if (u.order.type === 'build' && V.sel.has(u.id)) { g.strokeStyle = 'rgba(255,214,102,.7)'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X, Y); g.lineTo(sx(u.order.x), sy(u.order.y)); g.stroke(); g.setLineDash([]); }
   }
   // repair rings round a selected repair ship / dry dock
@@ -171,6 +203,13 @@ export function render(V, G) {
     V.fogG.putImageData(V.fogImg, 0, 0);
     g.imageSmoothingEnabled = true; g.drawImage(V.fogC, sx(0), sy(0), m.W * cell, m.H * cell);
   } else V.fogC = null;
+  // mission contacts: "?" where radar has something you can't see yet
+  if (G.camp) for (const tag of G.camp.track) {
+    const u = G.units.find(x => x.tag === tag); if (!u || (seen(G, me, u) && visible(u.x, u.y))) continue;
+    const X = sx(Math.round(u.x / 2) * 2), Y = sy(Math.round(u.y / 2) * 2), r = Math.max(9, cell * 0.6);
+    g.fillStyle = 'rgba(255,120,100,.25)'; g.strokeStyle = '#ff8a7a'; g.lineWidth = 2; g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#ffd0c8'; g.font = `bold ${Math.round(r * 1.2)}px system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', X, Y + 1);
+  }
   // storms and fog banks
   for (const st of G.storms) {
     const X = sx(st.x), Y = sy(st.y), R = st.r * cell, gr = g.createRadialGradient(X, Y, R * 0.1, X, Y, R);
@@ -183,6 +222,8 @@ export function render(V, G) {
   for (const f of G.fog) { const X = sx(f.x), Y = sy(f.y), R = f.r * cell, gr = g.createRadialGradient(X, Y, R * 0.3, X, Y, R); gr.addColorStop(0, 'rgba(200,210,220,.55)'); gr.addColorStop(1, 'rgba(200,210,220,0)'); g.fillStyle = gr; g.beginPath(); g.arc(X, Y, R, 0, Math.PI * 2); g.fill(); }
   // a blown-out rig burns
   for (const s of G.structs) if (s.blowUntil > G.t && explored(s.x, s.y) && onScr(s.x, s.y)) { const X = sx(s.x), Y = sy(s.y) - cell * 0.3; for (let i = 0; i < 3; i++) { const k = (G.t * 1.5 + i / 3) % 1; g.fillStyle = `rgba(${255 - k * 120},${120 - k * 80},30,${0.8 * (1 - k)})`; g.beginPath(); g.arc(X + Math.sin(G.t * 3 + i) * cell * 0.1, Y - k * cell * 0.9, cell * (0.18 + k * 0.25), 0, Math.PI * 2); g.fill(); } }
+  // mission markers: where to go, what to do
+  if (G.camp) drawMarkers(g, R.markers(G), sx, sy, cell);
   // aiming an ability: its range from each ship that has it, and the area it hits
   if (V.aim && V.mouse) {
     for (const e of (V.aim.srcs || []).map(id => G.index?.get(id)).filter(Boolean)) { g.strokeStyle = 'rgba(142,203,255,.4)'; g.lineWidth = 1.5; g.setLineDash([6, 6]); g.beginPath(); g.arc(sx(e.x), sy(e.y), V.aim.range * cell, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); }
@@ -215,7 +256,7 @@ export function renderMini(V, G, c) {
   g.imageSmoothingEnabled = false; g.drawImage(V.miniBase.c, 0, 0, c.width, c.height);
   if (V.fogC && !all) { g.globalAlpha = 0.75; g.imageSmoothingEnabled = true; g.drawImage(V.fogC, 0, 0, c.width, c.height); g.globalAlpha = 1; }
   const exp = G.explored[me], mates = t => t === me || G.players[me]?.allies?.includes(t);
-  for (const d of m.deposits) if (d.reserves > 0 && (all || exp[(d.y | 0) * m.W + (d.x | 0)])) { g.fillStyle = '#f0a531'; g.fillRect(d.x * kx - 1, d.y * ky - 1, 2, 2); }
+  for (const d of m.deposits) if (!d.hidden && d.reserves > 0 && (all || exp[(d.y | 0) * m.W + (d.x | 0)])) { g.fillStyle = '#f0a531'; g.fillRect(d.x * kx - 1, d.y * ky - 1, 2, 2); }
   for (const s of G.structs) if (mates(s.team) || all || exp[(s.y | 0) * m.W + (s.x | 0)]) { const r = s.type === 'base' ? (s.capital ? 4 : 3) : 2; g.fillStyle = colOf(G, s.team); g.fillRect(s.x * kx - r, s.y * ky - r, r * 2, r * 2); if (s.capital) { g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(s.x * kx - r, s.y * ky - r, r * 2, r * 2); } }
   for (const u of G.units) if (mates(u.team) || (all ? !UNITS[u.type].submerged : seen(G, me, u))) { g.fillStyle = colOf(G, u.team); g.fillRect(u.x * kx - 1.5, u.y * ky - 1.5, 3, 3); }
   const now = performance.now();

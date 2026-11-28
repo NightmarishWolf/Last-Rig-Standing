@@ -1,41 +1,32 @@
-// The main menu: a full-screen title page (no game showing behind it), with its sub-pages:
-//   main    Continue / Resume, New game, Load game, Campaign, Achievements, Rules (+ Save and Surrender in a game)
-//   setup   the new-game settings
-//   load    every save: load, rename, export to a file, delete; import a file
-//   over    the game-over screen (see gameover.js)
-// The in-game Menu button opens this same page; Resume (or Esc) goes back to the board.
+// The main menu page: a full-screen title page with its sub-pages. Games themselves run on the game
+// page (rts.html); this page sets them up and sends you there.
+//   main          Continue, New game, Load game, Online, Commanders, Campaign, Achievements, How to play
+//   setup         the new-game settings
+//   load          saved games: load, rename, download as a file, delete; import a file
+//   online/lobby  hosting or joining an online game (app/online.js, net/session.js)
+//   campaign, commanders, achievements, lab (the Balance lab), help (How to play)
 import { openMapMaker } from '../maker/maker.js';
 import { bindCommanders, commandersPage } from './commanders.js';
-import { bindCampaign, briefingPage, campaignPage } from './campaign.js';
+import { bindCampaign, campaignPage } from './campaign.js';
 import { achievementsPage } from './achievements.js';
-import { MISSIONS } from '../campaign/index.js';
-import * as E from '../engine/index.js';
-import { gameOver, handoff, startTutorial } from './flow.js';
-import { TIMER_OPTIONS, commanderSelect, commanderTag, profileTable, factionButtons, fmt, myProfileId, profileSelect, resolveCommander, rollFaction, seatProfile, seedOf, setup } from './settings.js';
+import { commanderSelect, commanderTag, profileTable, factionButtons, myProfileId, profileSelect, resolveCommander, rollFaction, seatProfile, seedOf, setup } from './settings.js';
 import { activeProfile, getProfile } from './profile.js';
 import { COMMANDERS } from '../data/commanders.js';
-import { A } from './state.js';
-import { deleteSave, exportSave, importSave, latest, listSaves, load, loadSave, manualFull, newGameId, renameSave, save, saveAs } from './storage.js';
-import { bindGameOver, downloadGameData, renderGameOver } from './gameover.js';
-import { MAP_SIZES, PLAYER_COLORS } from '../data/maps.js';
+import { MAP_SIZES, PLAYER_COLORS, MAP_TYPES, MAP_TYPE_ORDER } from '../data/maps.js';
 import { VICTORIES } from '../data/victory.js';
 import { DIFFICULTY, DIFFICULTY_ORDER, PERSONALITIES, PERSONALITY_ORDER } from '../data/bots.js';
-import { closeOverlay, showConfirm, showOverlay, showRules } from '../ui/dialogs.js';
-import { setState } from '../ui/index.js';
-import { toast } from '../ui/status.js';
-import { dispatch } from '../ui/index.js';
-import { S } from '../ui/state.js';
-import { N, desyncReports, hostLobby, join, lastJoined, leaveOnline, lobbyReady, mySeat, online, onlineRole, resumeHosting, startOnlineGame } from './online.js';
+import { EVENTS, EVENT_MODES, EVENT_ORDER } from '../data/events.js';
+import { closeOverlay, showConfirm, showOverlay } from '../ui/dialogs.js';
+import { toast } from '../ui/toast.js';
+import { N, hostLobby, join, leaveOnline, lobbyReady, online, startOnlineGame, teamsOk, rtsSaved, resumeRts } from './online.js';
 import { dockChat, showChat, undockChat } from '../ui/chat.js';
-import { deleteReplay, downloadReplay, flush as flushReplays, hasReplay, importReplay, isReplayFile, loadReplay, replayList } from './replay.js';
-import { openReplay, watching } from './replayer.js';
 import { bindLab, labPage } from '../lab/lab.js';
 import { forgetGame, joinLink, myName, normCode, pickMySeat, recentGames, setLobby, setMyName } from '../net/session.js';
-import { MAP_TYPES, MAP_TYPE_ORDER } from '../data/maps.js';
-import { EVENTS, EVENT_MODES, EVENT_ORDER } from '../data/events.js';
 import { myRelay, setMyRelay, testConnection, transportName } from '../net/transport.js';
 import { RELAYS } from '../net/config.js';
 import { muted, play, setMuted, setVolume, soundCheck, volume } from '../ui/sound.js';
+import { listSaves, deleteSave, renameSave, exportSave, importSave, latestAuto } from '../rts/saves.js';
+import { HELP_HTML } from '../rts/help.js';
 
 const home = () => document.getElementById('home');
 // the three fog-of-war settings (older saves and settings used true / false)
@@ -54,15 +45,14 @@ export function eventsPicker(ev, attr, ro = '') {
   const mode = e.mode || 'off';
   return `<div class="seg wrap">${Object.entries(EVENT_MODES).map(([k, m]) => `<button data-${attr}mode="${k}" class="${mode === k ? 'on' : ''}" ${ro} title="${m.desc}">${m.icon} ${m.name}</button>`).join('')}</div>
     ${mode === 'custom' ? `<div class="event-picks">${EVENT_ORDER.map(k => `<label class="event-pick" title="${EVENTS[k].desc}"><input type="checkbox" data-${attr}kind="${k}" ${(e.kinds || []).includes(k) ? 'checked' : ''} ${ro}> ${EVENTS[k].icon} ${EVENTS[k].name}</label>`).join('')}</div>
-      <div class="seg" style="margin-top:6px"><button data-${attr}pace="light" class="${e.pace !== 'chaotic' ? 'on' : ''}" ${ro} title="${EVENT_MODES.light.desc}">Every 10–15 rounds</button><button data-${attr}pace="chaotic" class="${e.pace === 'chaotic' ? 'on' : ''}" ${ro} title="${EVENT_MODES.chaotic.desc}">Every 5–8 rounds</button></div>`
-    : `<div class="muted small" style="margin-top:4px">${EVENT_MODES[mode].desc}${mode !== 'off' ? ' Each one is announced a round before it starts. Hover Custom\'s list to see what they do.' : ''}</div>`}`;
+      <div class="seg" style="margin-top:6px"><button data-${attr}pace="light" class="${e.pace !== 'chaotic' ? 'on' : ''}" ${ro} title="${EVENT_MODES.light.desc}">Every 2–3 minutes</button><button data-${attr}pace="chaotic" class="${e.pace === 'chaotic' ? 'on' : ''}" ${ro} title="${EVENT_MODES.chaotic.desc}">Every 1–1½ minutes</button></div>`
+    : `<div class="muted small" style="margin-top:4px">${EVENT_MODES[mode].desc}${mode !== 'off' ? ' Each one is announced a few seconds before it starts. Hover Custom\'s list to see what they do.' : ''}</div>`}`;
 }
 // the settings object as the engine wants it
 export const eventsOpt = ev => (ev && typeof ev === 'object' ? (ev.mode === 'custom' ? { mode: 'custom', kinds: ev.kinds || [], pace: ev.pace } : ev.mode) : ev || 'off');
 export const fogMode = f => (f === false ? 'off' : f === true || f == null ? 'on' : f);
 export const homeOpen = () => document.body.classList.contains('at-home');
 // a game the player can go back to without loading anything
-const inGame = () => A.sessionActive && A.state && !A.state.tutorial && A.state.phase === 'playing';
 
 let homeOpts = {};
 export function showHome(view = 'main', opts = {}) {
@@ -72,8 +62,8 @@ export function showHome(view = 'main', opts = {}) {
   document.body.classList.add('at-home');
   home().classList.remove('hidden');
   home().dataset.view = view;
-  const body = { main: mainPage, setup: setupPage, load: loadPage, over: () => renderGameOver(A.state, A.xpResults), online: onlinePage, lobby: lobbyPage, lab: labPage, commanders: commandersPage,
-    campaign: campaignPage, briefing: () => briefingPage(opts.id), achievements: achievementsPage }[view]();
+  const body = ({ main: mainPage, setup: setupPage, load: loadPage, online: onlinePage, lobby: lobbyPage, lab: labPage, commanders: commandersPage,
+    campaign: campaignPage, achievements: achievementsPage, help: helpPage }[view] || mainPage)();
   home().innerHTML = `
     <div class="home-sea"></div>
     ${RIG_ART}
@@ -103,21 +93,26 @@ const ago = t => {
   const s = (Date.now() - t) / 1000;
   return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(t).toLocaleDateString();
 };
-const playersLine = e => e.players.map((pl, i) => `<span class="pchip ${pl.out ? 'out' : ''}" style="--c:${PLAYER_COLORS[i]}">${pl.seat === 'ai' ? '🤖 ' : ''}${pl.name}</span>`).join('');
+const playersLine = e => (e.players || []).map((pl, i) => `<span class="pchip ${pl.out ? 'out' : ''}" style="--c:${PLAYER_COLORS[i]}">${pl.ai ? '🤖 ' : ''}${escapeHtml(pl.name)}</span>`).join('');
+const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+// open a saved game on the game page
+const playSave = id => { try { sessionStorage.setItem('lrs-rts', JSON.stringify({ load: id })); } catch { /* */ } location.href = 'rts.html'; };
 
 function mainPage() {
   return `
     <nav class="home-menu">
-      <button class="hm primary" data-new>⚓ New game <small>real time with pause · 2–4 players · computer opponents</small></button>
-      <button class="hm" disabled title="Online play is being rebuilt for the real-time game">🌐 Online <small>being rebuilt for real time</small></button>
+      ${(() => { const a = latestAuto(); return a ? `<button class="hm primary" data-continue>▶ Continue <small>${escapeHtml(a.name)} · ${clock(a.t)} in · saved ${ago(a.savedAt)}</small></button>` : ''; })()}
+      <button class="hm ${latestAuto() ? '' : 'primary'}" data-new>⚓ New game <small>real time with pause · 2–4 players · computer opponents</small></button>
+      ${listSaves().length ? '<button class="hm" data-load>💾 Load game <small>your saved games</small></button>' : ''}
+      <button class="hm" data-online>🌐 Online <small>play friends over the internet · teams · computer players</small></button>
       <button class="hm" data-commanders>🎖️ Commanders <small>${escapeHtml(activeProfile().name)}'s profile · levels, perks and unlocks</small></button>
-      <button class="hm" disabled title="The missions are being converted to the real-time game, one at a time">🗺️ Campaign <small>being converted to real time</small></button>
+      <button class="hm" data-campaign>🗺️ Campaign <small>the Navy's story, Part One · ten missions</small></button>
       <button class="hm" data-achievements>🏅 Achievements <small>${Object.keys(activeProfile().achievements || {}).length} earned · 🪙 ${(activeProfile().dabloons || 0).toLocaleString()} Dabloons</small></button>
-      <button class="hm" data-rules>📖 Rules</button>
+      <button class="hm" data-help>📖 How to play</button>
     </nav>
     <div class="home-sound"><label>🔊 Sound <input type="range" min="0" max="1" step="0.05" value="${muted() ? 0 : volume()}" data-volume></label>
       <button class="ghost" data-testsound>Test</button><div class="muted small" data-soundnote></div>
-      <div class="home-tools"><button class="ghost" data-mapmaker title="A design tool for campaign maps (password needed)">🗺️ Map maker 🔒</button></div></div>
+      <div class="home-tools"><button class="ghost" data-lab title="Computer-vs-computer matches for balancing">📊 Balance lab</button><button class="ghost" data-mapmaker title="A design tool for campaign maps (password needed)">🗺️ Map maker 🔒</button></div></div>
     <div class="home-foot muted small">In a game: <b>Space</b> pauses, <b>Esc</b> opens the game menu.</div>`;
 }
 
@@ -140,8 +135,12 @@ function seatRow(i) {
         <option value="random" ${o.personality === 'random' ? 'selected' : ''}>🎲 Random personality</option>
         ${PERSONALITY_ORDER.map(k => `<option value="${k}" ${o.personality === k ? 'selected' : ''}>${PERSONALITIES[k].icon} ${PERSONALITIES[k].name}: ${PERSONALITIES[k].text}</option>`).join('')}
       </select>` : ''}
+    ${teamButtons('steam', i, o.team || 0, true)}
   </div>`;
 }
+// teams: seats with the same letter are allies (shared sight, they win together); "No team" = on their own
+export const teamButtons = (key, i, team, enabled) => `<div class="seg small-seg team-seg" title="Team: seats on the same team are allies">${[0, 1, 2, 3, 4].map(t => `<button data-${key}="${i}:${t}" class="${team === t ? 'on' : ''}" ${enabled ? '' : 'disabled'}>${t ? 'Team ' + 'ABCD'[t - 1] : 'No team'}</button>`).join('')}</div>`;
+const setupTeamsOk = () => { const t = setup.seats.slice(0, setup.players).map((o, i) => o.team || 'solo' + i); return new Set(t).size > 1; };
 function seatNote() {
   const humans = setup.seats.slice(0, setup.players).filter(o => o.seat !== 'ai').length;
   if (!humans) return '<b>Spectator mode:</b> every seat is a computer. Sit back and watch the admirals fight it out, with the whole map revealed.';
@@ -214,7 +213,7 @@ function setupPage() {
       </div>
     </div>
     <div class="row" style="margin-top:18px">
-      <button class="primary big" data-start>Start game</button>
+      <button class="primary big" data-start ${setupTeamsOk() ? '' : 'disabled'}>Start game</button>${setupTeamsOk() ? '' : '<span class="muted small">Everyone is on one team: put someone on another.</span>'}
       <button class="big ghost" data-back>Back</button>
     </div>
   </div>`;
@@ -227,7 +226,8 @@ function startGame() {
     const prof = seatProfile(o);
     return { seat: 'human', faction, name: prof?.name || 'You', ...resolveCommander(o, faction, false, setup.commanderLevel1), ...(prof ? { profile: prof.id } : {}) };
   });
-  const cfg = { size: setup.size, mapType: setup.mapType, seed: setup.seed ? seedOf(setup.seed) : undefined, mirror: setup.mirror !== false, fog: fogMode(setup.fog), events: eventsOpt(setup.events), victory: { postoil: setup.victory.postoil !== false }, commanderLevel1: !!setup.commanderLevel1, players: seats };
+  const cfg = { size: setup.size, mapType: setup.mapType, seed: setup.seed ? seedOf(setup.seed) : undefined, mirror: setup.mirror !== false, fog: fogMode(setup.fog), events: eventsOpt(setup.events), victory: { postoil: setup.victory.postoil !== false }, commanderLevel1: !!setup.commanderLevel1, players: seats,
+    teams: setup.seats.slice(0, setup.players).map(o => o.team || 0) };
   try { sessionStorage.setItem('lrs-rts', JSON.stringify(cfg)); } catch { /* (private mode: the page falls back to a quick 1-v-1) */ }
   location.href = 'rts.html';
 }
@@ -237,7 +237,7 @@ function loadPage() {
   const saves = listSaves();
   const row = e => `<div class="save-row">
       <div class="sv-main">
-        <div class="sv-name">${e.kind === 'auto' ? '🔄 ' : '💾 '}${escapeHtml(e.name)} <span class="muted small">· round ${e.round} · ${MAP_SIZES[e.size]?.name || e.size} map · ${e.phase === 'over' ? 'finished' : 'in progress'} · ${ago(e.savedAt)}</span></div>
+        <div class="sv-name">${e.kind === 'auto' ? '🔄 ' : '💾 '}${escapeHtml(e.name)} <span class="muted small">· ${clock(e.t || 0)} in${e.mission ? '' : e.size ? ` · ${MAP_SIZES[e.size]?.name || e.size} map` : ''}${e.over ? ' · finished' : ''} · ${ago(e.savedAt)}</span></div>
         <div class="cc-players">${playersLine(e)}</div>
       </div>
       <div class="sv-actions">
@@ -249,51 +249,24 @@ function loadPage() {
     </div>`;
   return `<div class="home-card">
     <h2>Load game</h2>
-    <p class="muted small">🔄 Autosaves keep your last 3 games, updated as you play. 💾 Saved games are named copies you made with <b>Save game</b>. ⬇️ downloads a save as a file, to keep or move to another device.</p>
+    <p class="muted small">🔄 The autosave is the game you were last playing, kept up to date as you play. 💾 Saved games are the ones you saved from a game's Esc menu (up to 10). ⬇️ downloads a save as a file, to keep or move to another device.</p>
     <div class="save-list">${saves.length ? saves.map(row).join('') : '<p class="muted">No saved games yet.</p>'}</div>
-    ${replaysSection()}
     <div class="row" style="margin-top:16px">
-      <label class="button-like"><input type="file" accept=".json,application/json" data-import hidden>⬆️ Import a save or replay file</label>
+      <label class="button-like"><input type="file" accept=".json,application/json" data-import hidden>⬆️ Import a save file</label>
       <button class="big ghost" data-back>Back</button>
     </div>
   </div>`;
 }
-function replaysSection() {
-  const list = replayList();
-  if (!list.length) return '';
-  const row = e => `<div class="save-row">
-      <div class="sv-main">
-        <div class="sv-name">🎬 ${(e.players || []).map(p => escapeHtml(p.name)).join(' vs ') || 'A game'} <span class="muted small">· ${e.phase === 'over' ? `finished in round ${e.round}` : `up to round ${e.round}`}${e.size ? ` · ${MAP_SIZES[e.size]?.name || e.size} map` : ''}${e.simul ? ' · simultaneous' : ''}${e.online ? ' · online' : ''} · ${ago(e.savedAt)}</span></div>
-      </div>
-      <div class="sv-actions">
-        <button class="primary" data-watch="${e.gameId}">Watch</button>
-        <button class="ghost" data-rpdown="${e.gameId}" title="Download as a file">⬇️</button>
-        <button class="ghost" data-rpdel="${e.gameId}" title="Delete">🗑</button>
-      </div>
-    </div>`;
-  return `<h3 style="margin-top:20px">🎬 Replays</h3>
-    <p class="muted small">Every game is recorded as you play. Watch it again with or without the fog of war, or download it to share (import it here on another computer). The last ${list.length >= 15 ? 15 : 'few'} games are kept.</p>
-    <div class="save-list">${list.map(row).join('')}</div>`;
-}
-async function watchReplay(gameId, back, st) {
-  const rec = await loadReplay(gameId, st);
-  if (!rec?.actions) { toast('That replay couldn\'t be found.'); return; }
-  openReplay(rec, back);
-}
 const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function openGame(st) {
-  leaveOnline();
-  if (st.online && st.phase === 'playing') { // a saved online game: host it again under its code
-    resumeHosting(st).then(() => toast(`Hosting ${st.online.code} again: players can rejoin with that code.`), err => toast(err.message));
-    return;
-  }
-  A.state = st;
-  A.state.gameId ||= newGameId();
-  A.sessionActive = false;
-  hideHome(); setState(A.state);
-  if (st.phase === 'over') { gameOver(st); return; }
-  handoff(A.state);
+// ---------- how to play ----------
+function helpPage() {
+  return `<div class="home-card rules help-page">
+    <h2>📖 How to play</h2>
+    <p>Two to four admirals, one sea, in real time. Drill the oil, sell it, build a fleet, and destroy every enemy base, or finish a Deep-Sea Fusion Plant first. Pause any time with <b>Space</b> (you can still give orders while paused). New to it? <b>Campaign → Mission 1</b> walks you through the basics.</p>
+    ${HELP_HTML.replace('<h2>Controls</h2>', '<h3>Controls</h3>')}
+    <div class="row" style="margin-top:16px"><button class="big ghost" data-back>Back</button></div>
+  </div>`;
 }
 
 // a little box asking for a save name
@@ -317,6 +290,7 @@ function onlinePage() {
   return `<div class="home-card online-card">
     <h2>🌐 Online</h2>
     <p class="muted small">Play with friends over the internet: one player hosts and shares a short code, the others join with it. Computer players can fill any seat.${transportName() === 'local' ? ' <b>Same-browser mode</b> (?net=local): games connect between tabs of this browser only.' : ''}</p>
+    ${(() => { const sv = rtsSaved(); return sv ? `<div class="home-card inner resume-card"><h3>Your game ${escapeHtml(sv.code)} is still saved</h3><p class="muted small">${sv.names.map(escapeHtml).join(' vs ')} · saved ${ago(sv.savedAt)}. Open it again and everyone else reconnects by themselves.</p><button class="primary big" data-resumerts>▶ Resume hosting ${escapeHtml(sv.code)}</button></div>` : ''; })()}
     <div class="setup-group"><div class="label">Your name</div>
       <input class="text-in" data-myname maxlength="20" placeholder="Admiral" value="${escapeHtml(myName())}"></div>
     <div class="online-cols">
@@ -333,7 +307,7 @@ function onlinePage() {
     </div>
     ${recent.length ? `<div class="setup-group"><div class="label">Your recent online games</div>
       ${recent.map(g => `<div class="save-row"><div class="sv-main"><div class="sv-name">${g.code} <span class="muted small">· ${g.host ? 'you hosted' : 'you joined'} · ${ago(g.at)}</span></div></div>
-        <div class="sv-actions">${g.host ? '<span class="muted small">load it from Load game to host again</span>' : `<button class="primary" data-rejoin="${g.code}">Rejoin</button>`}<button class="ghost" data-forget="${g.code}" title="Remove from this list">✕</button></div></div>`).join('')}</div>` : ''}
+         <div class="sv-actions">${g.host ? '' : `<button class="primary" data-rejoin="${g.code}">Rejoin</button>`}<button class="ghost" data-forget="${g.code}" title="Remove from this list">✕</button></div></div>`).join('')}</div>` : ''}
     ${relaySettings()}
     <div class="row" style="margin-top:16px"><button class="big ghost" data-back>Back</button></div>
   </div>`;
@@ -381,7 +355,9 @@ function lobbyPage() {
         <button data-oseat="${i}:ai" class="${o.kind === 'ai' ? 'on' : ''}">🤖 CPU</button></div>
       ${o.kind === 'ai' ? `<div class="seg small-seg">${DIFFICULTY_ORDER.map(k => `<button data-odiff="${i}:${k}" class="${o.difficulty === k ? 'on' : ''}">${DIFFICULTY[k].icon} ${DIFFICULTY[k].name}</button>`).join('')}</div>
         <select data-opers="${i}"><option value="random" ${o.personality === 'random' ? 'selected' : ''}>🎲 Random personality</option>${PERSONALITY_ORDER.map(k => `<option value="${k}" ${o.personality === k ? 'selected' : ''}>${PERSONALITIES[k].icon} ${PERSONALITIES[k].name}</option>`).join('')}</select>` : ''}` : '';
-    return `<div class="seat-row" style="--c:${PLAYER_COLORS[i]}"><span class="chip" style="--c:${PLAYER_COLORS[i]}">Player ${i + 1}</span>${tag}${fac}${cmd}${ctrls}</div>`;
+    // teams: the host sets them (same letter = allies: shared sight, they win together)
+    const team = teamButtons('oteam', i, o.team || 0, host);
+    return `<div class="seat-row" style="--c:${PLAYER_COLORS[i]}"><span class="chip" style="--c:${PLAYER_COLORS[i]}">Player ${i + 1}</span>${tag}${fac}${cmd}${team}${ctrls}</div>`;
   };
   const seg = (label, items) => `<div class="setup-group"><div class="label">${label}</div><div class="seg">${items}</div></div>`;
   const ro = !host ? 'disabled' : '';
@@ -399,9 +375,7 @@ function lobbyPage() {
         <div class="setup-group"><div class="label">World events</div>${eventsPicker(L.events, 'oev', ro)}</div>
         ${seg('Fog of war', FOG_MODES.map(f => `<button data-ofog="${f.id}" class="${fogMode(L.fog) === f.id ? 'on' : ''}" ${ro} title="${f.text}">${f.icon} ${f.name}</button>`).join(''))}
         ${seg('Commander levels', `<button data-oclvl="0" class="${L.commanderLevel1 ? '' : 'on'}" ${ro} title="Everyone plays their commander at their profile's level">🎖️ Profile levels</button><button data-oclvl="1" class="${L.commanderLevel1 ? 'on' : ''}" ${ro} title="Every commander plays at level 1">1️⃣ All level 1</button>`)}
-        ${seg('Turn order', `<button data-oorder="turns" class="${L.turnOrder !== 'simul' ? 'on' : ''}" ${ro}>⏯ Take turns</button><button data-oorder="simul" class="${L.turnOrder === 'simul' ? 'on' : ''}" ${ro} title="Everyone plays the round at once; it ends when all are ready">⚡ Simultaneous</button>`)}
-        ${seg('Turn timer', TIMER_OPTIONS.map(t => `<button data-otimer="${t}" class="${L.turnTimer === t ? 'on' : ''}" ${ro}>${t ? fmt(t) : 'Off'}</button>`).join(''))}
-        ${seg('Ways to win', Object.entries(VICTORIES).map(([k, v]) => `<button data-ovic="${k}" class="${v.always || L.victory[k] ? 'on' : ''}" ${v.always || !host ? 'disabled' : ''}>${v.icon} ${v.name}</button>`).join(''))}
+        ${seg('Ways to win', Object.entries(VICTORIES).filter(([k]) => k === 'conquest' || k === 'postoil').map(([k, v]) => `<button data-ovic="${k}" class="${v.always || L.victory[k] ? 'on' : ''}" ${v.always || !host ? 'disabled' : ''} title="${v.text}">${v.icon} ${v.name}</button>`).join(''))}
       </div>
       <div>
         ${seg('Players', [2, 3, 4].map(n => `<button data-oplayers="${n}" class="${L.players === n ? 'on' : ''}" ${n > max || !host ? 'disabled' : ''}>${n} players</button>`).join(''))}
@@ -410,7 +384,7 @@ function lobbyPage() {
     </div>
     <div class="setup-group"><div class="label">Chat</div><div data-chatslot></div></div>
     <div class="row" style="margin-top:18px">
-      ${host ? `<button class="primary big" data-ostart ${lobbyReady(L) ? '' : 'disabled'}>Start game</button>${lobbyReady(L) ? '' : '<span class="muted small">Waiting for every online seat to fill (or make it a CPU).</span>'}` : ''}
+      ${host ? `<button class="primary big" data-ostart ${lobbyReady(L) && teamsOk(L) ? '' : 'disabled'}>Start game</button>${!lobbyReady(L) ? '<span class="muted small">Waiting for every online seat to fill (or make it a CPU).</span>' : !teamsOk(L) ? '<span class="muted small">Everyone is on one team: put someone on another.</span>' : ''}` : '<span class="muted small">When the host starts, the game opens on its own page and you reconnect there.</span>'}
       <button class="big ghost" data-leavelobby>${host ? 'Close the game' : 'Leave'}</button>
     </div>
   </div>`;
@@ -428,6 +402,7 @@ function bindOnline(view, h, on) {
       try { await fn(); showHome('lobby'); } catch (err) { toast(err.message); showHome('online', { code: codeIn.value }); }
     };
     on('[data-host]', b => go(() => hostLobby(), b));
+    on('[data-resumerts]', () => { const sv = rtsSaved(); if (sv) resumeRts(sv); });
     on('[data-join]', b => { const c = normCode(codeIn.value); if (c.length < 4) { toast('Type the 4-letter code first.'); return; } go(() => join(c), b); });
     on('[data-rejoin]', b => go(() => join(b.dataset.rejoin), b));
     on('[data-forget]', b => { forgetGame(b.dataset.forget); showHome('online'); });
@@ -470,8 +445,7 @@ function bindOnline(view, h, on) {
     });
     const oseed = h.querySelector('[data-oseed]');
     if (oseed && N.s.role === 'host') oseed.onchange = () => re({ seed: oseed.value.trim() });
-    on('[data-otimer]', b => re({ turnTimer: Number(b.dataset.otimer) }));
-    on('[data-oorder]', b => re({ turnOrder: b.dataset.oorder }));
+    on('[data-oteam]', b => { const [i, t] = b.dataset.oteam.split(':'); const seats = [...L.seats]; seats[i] = { ...seats[i], team: +t }; re({ seats }); });
     on('[data-ovic]', b => re({ victory: { ...L.victory, [b.dataset.ovic]: !L.victory[b.dataset.ovic] } }));
     on('[data-oplayers]', b => re({ players: Number(b.dataset.oplayers) }));
     on('[data-oseat]', b => { const [i, k] = b.dataset.oseat.split(':'); const seats = [...L.seats]; seats[i] = { ...seats[i], kind: k, ...(k === 'ai' ? { clientId: null, name: null } : {}) }; re({ seats }); });
@@ -480,7 +454,7 @@ function bindOnline(view, h, on) {
     on('[data-ofac]', b => { const [i, k] = b.dataset.ofac.split(':'); const seats = [...L.seats]; seats[i] = { ...seats[i], faction: k, commander: 'auto' }; re({ seats }); });
     h.querySelectorAll('[data-ocmd]').forEach(el => el.onchange = () => { const seats = [...L.seats]; seats[el.dataset.ocmd] = { ...seats[el.dataset.ocmd], commander: el.value }; re({ seats }); });
     on('[data-oclvl]', b => re({ commanderLevel1: b.dataset.oclvl === '1' }));
-    on('[data-ostart]', () => { if (lobbyReady(L)) startOnlineGame(); });
+    on('[data-ostart]', () => { if (lobbyReady(L) && teamsOk(L)) startOnlineGame(); });
   }
 }
 
@@ -502,35 +476,16 @@ function bind(view) {
           : c.state === 'none' ? 'This browser doesn\'t support web audio.' : `Your browser is holding the sound back (${c.state}): click anywhere on the page, then Test again.`;
       }, 900);
     });
-    on('[data-continue]', () => { const l = latest(); if (l?.st) openGame(l.st); });
+    on('[data-continue]', () => { const a = latestAuto(); if (a) playSave(a.id); });
     on('[data-new]', () => showHome('setup'));
     on('[data-load]', () => showHome('load'));
-    on('[data-results]', () => showHome('over'));
-    on('[data-rejoinlast]', async b => {
-      b.disabled = true;
-      try { await join(b.dataset.rejoinlast); showHome('lobby'); } catch (err) { toast(err.message); showHome('online', { code: b.dataset.rejoinlast }); }
-    });
-    on('[data-online]', () => showHome(online() || N.s ? 'lobby' : 'online'));
-    on('[data-leaveonline]', () => showConfirm('Leave the online game?', onlineRole() === 'host' ? 'Everyone else will be disconnected. The game stays saved: load it from Load game to host it again with the same code.' : 'You can rejoin later with the code.', 'Leave', () => { leaveOnline(); A.sessionActive = false; showHome('main'); }, () => showHome('main')));
+    on('[data-online]', () => showHome(online() ? 'lobby' : 'online'));
     on('[data-lab]', () => showHome('lab'));
     on('[data-mapmaker]', () => openMapMaker());
     on('[data-commanders]', () => showHome('commanders'));
     on('[data-campaign]', () => showHome('campaign'));
     on('[data-achievements]', () => showHome('achievements'));
-    on('[data-abandon]', () => showConfirm('Abandon the mission?', 'Your progress in this mission will be lost. (Achievements you already earned stay.)', 'Abandon', () => { A.sessionActive = false; A.state = load() || E.newGame(setup); setState(A.state); showHome('campaign'); }, () => showHome('main')));
-    on('[data-rules]', () => showRules());
-    on('[data-save]', () => {
-      if (manualFull()) { toast('You have 12 saved games: delete one on the Load game page first.'); return; }
-      askName('Save game', `${A.state.players[A.state.current].name} · round ${A.state.round}`, name => { saveAs(A.state, name); toast(`Saved "${name}".`); });
-    });
-    on('[data-surrender]', () => showConfirm('Surrender?',
-      `${A.state.players[A.state.current].name} will be knocked out and their whole fleet will sink.`, 'Surrender', () => {
-        hideHome();
-        if (online()) { S.botTurn = false; dispatch({ type: 'surrender' }); } // sent on to the others
-        else { E.applyAction(A.state, { type: 'surrender' }); save(A.state); }
-        setState(A.state);
-        if (A.state.phase === 'over') gameOver(A.state); else handoff(A.state);
-      }));
+    on('[data-help]', () => showHome('help'));
   }
   if (view === 'setup') {
     const re = () => showHome('setup');
@@ -548,8 +503,6 @@ function bind(view) {
     on('[data-vic]', b => { setup.victory[b.dataset.vic] = !setup.victory[b.dataset.vic]; re(); });
     on('[data-mirror]', b => { setup.mirror = b.dataset.mirror === '1'; re(); });
     on('[data-fog]', b => { setup.fog = b.dataset.fog; re(); });
-    on('[data-timer]', b => { setup.turnTimer = Number(b.dataset.timer); re(); });
-    on('[data-order]', b => { setup.turnOrder = b.dataset.order; re(); });
     on('[data-players]', b => { setup.players = Number(b.dataset.players); re(); });
     on('[data-seat]', b => { const [i, v] = b.dataset.seat.split(':'); if (v === 'human') setup.seats.forEach((o, j) => { if (j !== +i && o.seat !== 'ai') o.seat = 'ai'; }); setup.seats[i].seat = v; re(); }); // (one person per screen)
     on('[data-diff]', b => { const [i, v] = b.dataset.diff.split(':'); setup.seats[i].difficulty = v; re(); });
@@ -558,44 +511,31 @@ function bind(view) {
     h.querySelectorAll('[data-prof]').forEach(s => s.onchange = () => { setup.seats[s.dataset.prof].profile = s.value; setup.seats[s.dataset.prof].commander = 'auto'; re(); });
     on('[data-clvl]', b => { setup.commanderLevel1 = b.dataset.clvl === '1'; re(); });
     h.querySelectorAll('[data-pers]').forEach(sel => sel.onchange = () => { setup.seats[sel.dataset.pers].personality = sel.value; re(); });
-    on('[data-start]', () => startGame());
+    on('[data-start]', () => { if (setupTeamsOk()) startGame(); });
+    on('[data-steam]', b => { const [i, t] = b.dataset.steam.split(':'); setup.seats[i].team = +t; re(); });
   }
-  if (view === 'campaign' || view === 'briefing' || view === 'achievements') bindCampaign(h, view);
+  if (view === 'campaign' || view === 'achievements') bindCampaign(h, view);
   if (view === 'commanders') bindCommanders(h, () => { const y = home().scrollTop; showHome('commanders'); home().scrollTop = y; }, toast);
   if (view === 'lab') bindLab(h, () => { const y = home().scrollTop; showHome('lab'); home().scrollTop = y; });
   if (view === 'load') {
-    on('[data-loadid]', b => { const st = loadSave(b.dataset.loadid); if (st) openGame(st); else toast('That save couldn\'t be read.'); });
-    on('[data-export]', b => exportSave(b.dataset.export));
+    on('[data-loadid]', b => playSave(b.dataset.loadid));
+    on('[data-export]', b => { if (!exportSave(b.dataset.export)) toast("That save couldn't be read."); });
     on('[data-rename]', b => {
       const e = listSaves().find(x => x.id === b.dataset.rename);
       askName('Rename save', e?.name || '', name => { renameSave(b.dataset.rename, name); showHome('load'); }, () => showHome('load'));
     });
     on('[data-del]', b => {
       const e = listSaves().find(x => x.id === b.dataset.del);
-      showConfirm('Delete this save?', `${escapeHtml(e?.name || 'This save')} (round ${e?.round}) will be gone for good.`, 'Delete', () => { deleteSave(b.dataset.del); showHome('load'); }, () => showHome('load'));
+      showConfirm('Delete this save?', `${escapeHtml(e?.name || 'This save')} will be gone for good.`, 'Delete', () => { deleteSave(b.dataset.del); showHome('load'); }, () => showHome('load'));
     });
-    on('[data-watch]', b => watchReplay(b.dataset.watch, 'load'));
-    if (!h.querySelector('[data-watch]')) flushReplays().then(() => { if (replayList().length && home().dataset.view === 'load') showHome('load'); });
-    on('[data-rpdown]', async b => { const rec = await loadReplay(b.dataset.rpdown); if (rec) downloadReplay(rec); else toast('That replay couldn\'t be found.'); });
-    on('[data-rpdel]', b => showConfirm('Delete this replay?', 'It will be gone for good (the saved game, if any, stays).', 'Delete', () => deleteReplay(b.dataset.rpdel).then(() => showHome('load')), () => showHome('load')));
     const inp = h.querySelector('[data-import]');
     if (inp) inp.onchange = async () => {
-      const f = inp.files[0];
-      if (!f) return;
+      const f = inp.files[0]; if (!f) return;
       let data = null;
-      try { data = JSON.parse(await f.text()); } catch { toast('That file isn\'t a Last Rig Standing save or replay.'); return; }
-      if (isReplayFile(data)) importReplay(data).then(() => { toast('Replay imported.'); showHome('load'); }, err => toast(err.message));
-      else importSave(f, data).then(() => { toast('Save imported.'); showHome('load'); }, err => toast(err.message));
+      try { data = JSON.parse(await f.text()); } catch { toast("That file isn't a Last Rig Standing save."); return; }
+      const r = importSave(data);
+      toast(r.ok ? 'Save imported.' : r.why); if (r.ok) showHome('load');
     };
-  }
-  if (view === 'over') {
-    on('[data-new]', () => showHome('setup'));
-    on('[data-menu]', () => { A.sessionActive = false; showHome('main'); });
-    on('[data-viewmap]', () => hideHome());
-    bindGameOver(h, A.state);
-    on('[data-gamedata]', () => downloadGameData(A.state, [], desyncReports()));
-    on('[data-watchreplay]', () => watchReplay(A.state.gameId, 'over', A.state));
-    on('.seed-copy', b => { navigator.clipboard?.writeText(String(A.state.seed)).then(() => toast('Map seed copied.'), () => {}); });
   }
 }
 
@@ -604,9 +544,7 @@ document.addEventListener('keydown', e => {
   if (!homeOpen() || !document.getElementById('overlay').classList.contains('hidden')) return;
   if (e.key !== 'Escape') return;
   const view = home().dataset.view;
-  if (view === 'setup' || view === 'load' || view === 'online' || view === 'lab' || view === 'commanders' || view === 'campaign' || view === 'achievements') showHome('main');
-  else if (view === 'briefing') showHome('campaign');
-  else if (view === 'main' && (inGame() || watching())) hideHome();
+  if (view !== 'main' && view !== 'lobby') showHome('main');
 });
 
 // the background art: the rig from the favicon, big and faint, with a flare

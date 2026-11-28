@@ -12,6 +12,7 @@
 // guards:     ships it keeps on guard at each base (the rest join the main fleet)
 // funding:    share of spare money it spends buying extra research points
 // platforms:  how many platforms it starts per turn
+// (real time: these `start` and `bonus` fields aren't used; the real-time bonus is AI_BONUS in rts/data.js)
 // start:      a head start (Hard and Admiral+): extra Survey Ships, extra money, and extra rig bases
 //             (a second base on one of its own home deposits)
 // bonus:      Admiral+ only: every pumping rig gives `pump` extra oil a turn (free: the deposit doesn't drain faster), `rp` free research points a turn,
@@ -23,11 +24,11 @@ export const DIFFICULTY = {
     text: 'A sensible admiral who still makes the odd mistake.' },
   hard: { name: 'Hard', icon: '🎖️', skill: 0.95, expanders: 3, scouts: 2, guards: 1, funding: 0.3, platforms: 3,
     start: { survey: 2, money: 200, bases: 1 },
-    text: 'Plays tight, and cheats with a head start: 2 extra Survey Ships, +$200 and a second rig base from turn 1.' },
+    text: 'Plays tight: thinks fast and attacks often. No head start.' },
   admiral: { name: 'Admiral+', icon: '👑', skill: 1, expanders: 4, scouts: 3, guards: 2, funding: 0.35, platforms: 4,
     start: { survey: 2, money: 200, bases: 1 },
     bonus: { pump: 1, rp: 2, build: 1 },
-    text: "Hard's head start, plus every rig pumps +1 oil, +2 research a turn and ships build 1 turn faster. Still never sees through fog." },
+    text: "Thinks fastest and attacks most often, and cheats: +$300 at the start, 15% more oil, 20% more research and ships build 15% faster. Still never sees through fog." },
 };
 export const DIFFICULTY_ORDER = ['easy', 'normal', 'hard', 'admiral'];
 

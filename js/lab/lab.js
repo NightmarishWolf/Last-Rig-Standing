@@ -1,16 +1,16 @@
-// The Balance lab (Main menu → 📊 Balance lab): run bot-vs-bot games in the background and see what
-// they say about balance, add "Download game data" files from real games (PvP tests!), and download
-// the results to keep or compare later.
+// The Balance lab (Main menu → 📊 Balance lab): play computer-vs-computer real-time matches in the
+// background (worker.js) and see what they say about balance; download the results to keep or compare,
+// and add downloaded results back in.
 import { FACTIONS, FACTION_ORDER } from '../data/factions.js';
 import { COMMANDERS } from '../data/commanders.js';
 import { DIFFICULTY, DIFFICULTY_ORDER, PERSONALITIES, PERSONALITY_ORDER } from '../data/bots.js';
 import { MAP_SIZES, MAP_TYPES, MAP_TYPE_ORDER, PLAYER_COLORS } from '../data/maps.js';
-import { aggregate, recordFromGameData } from './stats.js';
+import { aggregate } from './stats.js';
 import { bindDashboard, renderDashboard } from './dashboard.js';
-import { toast } from '../ui/status.js';
+import { toast } from '../ui/toast.js';
 
 export const lab = {
-  opts: { games: 10, size: 'small', mapType: 'classic', events: 'off', players: 2, fog: 'on', simul: true, maxRounds: 200, seats: [0, 1, 2, 3].map(() => ({ personality: 'random', difficulty: 'normal', faction: 'navy' })) },
+  opts: { games: 10, size: 'small', mapType: 'classic', events: 'off', players: 2, fog: 'on', maxMinutes: 40, seats: [0, 1, 2, 3].map(() => ({ personality: 'random', difficulty: 'normal', faction: 'navy' })) },
   records: [], running: false, progress: null, errors: 0, worker: null, filter: 'all',
 };
 let rerender = () => {};
@@ -21,7 +21,7 @@ export function labPage() {
   const recs = filtered();
   return `<div class="home-card lab-card">
     <h2>📊 Balance lab</h2>
-    <p class="muted small">Plays bot-vs-bot games in the background (they swap seats every other game, so going first can't skew things) and shows what they say about balance. You can also add <b>Download game data</b> files from real games (the button on the game-over screen) to see how people play.</p>
+    <p class="muted small">Plays computer-vs-computer real-time matches in the background, as fast as your computer can (a 20-minute match takes about 10–40 seconds), and shows what they say about balance. Seats move round the map positions from game to game, so no position skews the results.</p>
     <div class="setup-cols">
       <div>
         ${seg('Games', [4, 10, 20, 50].map(n => `<button data-lgames="${n}" class="${o.games === n ? 'on' : ''}">${n}</button>`).join(''))}
@@ -29,8 +29,7 @@ export function labPage() {
         ${seg('Map type', [...MAP_TYPE_ORDER, 'random'].map(k => `<button data-lmap="${k}" class="${o.mapType === k ? 'on' : ''}" title="${k === 'random' ? 'A different map type each game' : MAP_TYPES[k].desc}">${k === 'random' ? '🎲 Random' : MAP_TYPES[k].icon + ' ' + MAP_TYPES[k].name}</button>`).join(''))}
         ${seg('World events', [['off', '⛔ Off'], ['light', '🌤️ Light'], ['chaotic', '🌪️ Chaotic']].map(([k, n]) => `<button data-levents="${k}" class="${o.events === k ? 'on' : ''}">${n}</button>`).join(''))}
         ${seg('Fog of war', [['on', '🌫️ On'], ['reveal', '🗺️ Reveal'], ['off', '👁️ Off']].map(([k, n]) => `<button data-lfog="${k}" class="${o.fog === k ? 'on' : ''}">${n}</button>`).join(''))}
-        ${seg('Turn order', `<button data-lsimul="0" class="${!o.simul ? 'on' : ''}">⏯ Take turns</button><button data-lsimul="1" class="${o.simul ? 'on' : ''}">⚡ Simultaneous</button>`)}
-        ${seg('Stop after', [100, 150, 200, 300].map(n => `<button data-lcap="${n}" class="${o.maxRounds === n ? 'on' : ''}">${n} rounds</button>`).join(''))}
+        ${seg('Stop a game after', [20, 30, 40, 60].map(n => `<button data-lcap="${n}" class="${o.maxMinutes === n ? 'on' : ''}">${n} min</button>`).join(''))}
       </div>
       <div>
         ${seg('Bots', [2, 3, 4].map(n => `<button data-lplayers="${n}" class="${o.players === n ? 'on' : ''}" ${n > max ? 'disabled' : ''}>${n}</button>`).join(''))}
@@ -53,19 +52,18 @@ export function labPage() {
       <span class="muted small" data-lprogress>${progressText()}</span>
     </div>
     <div class="row" style="margin-top:8px">
-      <label class="button-like"><input type="file" accept=".json,application/json" multiple data-lfiles hidden>⬆️ Add game data or lab results</label>
+      <label class="button-like"><input type="file" accept=".json,application/json" multiple data-lfiles hidden>⬆️ Add downloaded results</label>
       ${lab.records.length ? `<button class="ghost" data-ldownload>⬇️ Download results (${lab.records.length} games)</button><button class="ghost" data-lclear>🗑 Clear</button>` : ''}
-      ${new Set(lab.records.map(r => r.source)).size > 1 ? `<select data-lfilter><option value="all">All games</option><option value="bots" ${lab.filter === 'bots' ? 'selected' : ''}>Bot games only</option><option value="real" ${lab.filter === 'real' ? 'selected' : ''}>Real games only</option></select>` : ''}
     </div>
-    <div class="lab-dash" data-ldash>${renderDashboard(aggregate(recs), { players: recs[0]?.settings.players || o.players })}</div>
+    <div class="lab-dash" data-ldash>${renderDashboard(aggregate(recs))}</div>
     <div class="row" style="margin-top:18px"><button class="big ghost" data-back>Back</button></div>
   </div>`;
 }
-const filtered = () => lab.records.filter(r => lab.filter === 'all' || (lab.filter === 'bots' ? r.source === 'bots' : r.source !== 'bots'));
+const filtered = () => lab.records.filter(r => r.minutes !== undefined); // (results from the old turn-based lab don't fit)
 function progressText() {
   const p = lab.progress;
   if (!lab.running) return lab.records.length ? `${lab.records.length} games in the results.${lab.errors ? ` (${lab.errors} games failed: see the console)` : ''}` : '';
-  return `Playing game ${(p?.game ?? 0) + 1} of ${lab.opts.games}${p?.round ? `, round ${p.round}` : ''}… (${lab.records.length - (p?.start || 0)} done)`;
+  return `Playing game ${(p?.game ?? 0) + 1} of ${lab.opts.games}${p?.minute ? `, minute ${p.minute}` : ''}… (${lab.records.length - (p?.start || 0)} done)`;
 }
 
 export function bindLab(h, redraw) {
@@ -77,8 +75,7 @@ export function bindLab(h, redraw) {
   on('[data-levents]', b => { o.events = b.dataset.levents; redraw(); });
   on('[data-lmap]', b => { o.mapType = b.dataset.lmap; redraw(); });
   on('[data-lfog]', b => { o.fog = b.dataset.lfog; redraw(); });
-  on('[data-lsimul]', b => { o.simul = b.dataset.lsimul === '1'; redraw(); });
-  on('[data-lcap]', b => { o.maxRounds = +b.dataset.lcap; redraw(); });
+  on('[data-lcap]', b => { o.maxMinutes = +b.dataset.lcap; redraw(); });
   on('[data-lplayers]', b => { o.players = +b.dataset.lplayers; redraw(); });
   h.querySelectorAll('[data-lpers]').forEach(s => s.onchange = () => { o.seats[s.dataset.lpers].personality = s.value; });
   h.querySelectorAll('[data-ldiff]').forEach(s => s.onchange = () => { o.seats[s.dataset.ldiff].difficulty = s.value; });
@@ -89,24 +86,20 @@ export function bindLab(h, redraw) {
   on('[data-lstop]', () => stop());
   on('[data-lclear]', () => { lab.records = []; lab.errors = 0; redraw(); });
   on('[data-ldownload]', () => download());
-  const f = h.querySelector('[data-lfilter]');
-  if (f) f.onchange = () => { lab.filter = f.value; redraw(); };
   const inp = h.querySelector('[data-lfiles]');
   if (inp) inp.onchange = async () => {
     let added = 0, bad = 0;
     for (const file of inp.files) {
       try {
         const d = JSON.parse(await file.text());
-        if (d?.lastRigStanding === 'lab-results' && Array.isArray(d.records)) { lab.records.push(...d.records); added += d.records.length; continue; }
-        const r = recordFromGameData(d);
-        if (r) { lab.records.push(r); added++; } else bad++;
+        if (d?.lastRigStanding === 'lab-results' && d.version >= 2 && Array.isArray(d.records)) { lab.records.push(...d.records); added += d.records.length; } else bad++;
       } catch { bad++; }
     }
     redraw();
-    toast(`Added ${added} game${added === 1 ? '' : 's'}.${bad ? ` ${bad} file${bad === 1 ? ' wasn\'t' : 's weren\'t'} game data.` : ''}`);
+    toast(`Added ${added} game${added === 1 ? '' : 's'}.${bad ? ` ${bad} file${bad === 1 ? ' wasn\'t' : 's weren\'t'} real-time lab results.` : ''}`);
   };
   const dash = h.querySelector('[data-ldash]');
-  if (dash) bindDashboard(dash, () => { dash.innerHTML = renderDashboard(aggregate(filtered()), { players: filtered()[0]?.settings.players || o.players }); bindDashboard(dash, rerender); });
+  if (dash) bindDashboard(dash, () => refreshDash());
 }
 
 // ---------- running ----------
@@ -118,11 +111,11 @@ function run() {
     toast('This browser can\'t run the lab in the background.'); return;
   }
   lab.worker = w; lab.running = true;
-  lab.progress = { game: 0, round: 0, start: lab.records.length };
+  lab.progress = { game: 0, minute: 0, start: lab.records.length };
   const seed = Math.floor(Math.random() * 1e6);
   w.onmessage = ({ data: m }) => {
-    if (m.type === 'progress') { lab.progress.game = m.game; lab.progress.round = m.round; updateProgress(); }
-    if (m.type === 'record') { lab.records.push(m.rec); lab.progress.game = m.game + 1; lab.progress.round = 0; refreshDash(); }
+    if (m.type === 'progress') { lab.progress.game = m.game; lab.progress.minute = m.minute; updateProgress(); }
+    if (m.type === 'record') { lab.records.push(m.rec); lab.progress.game = m.game + 1; lab.progress.minute = 0; refreshDash(); }
     if (m.type === 'error') { lab.errors++; console.error('Balance lab game failed:', m.error); }
     if (m.type === 'done') { lab.running = false; w.terminate(); lab.worker = null; rerender(); }
   };
@@ -146,12 +139,12 @@ function refreshDash() {
   dashTimer = setTimeout(() => {
     const dash = document.querySelector('[data-ldash]');
     if (!dash) return;
-    dash.innerHTML = renderDashboard(aggregate(filtered()), { players: filtered()[0]?.settings.players || lab.opts.players });
+    dash.innerHTML = renderDashboard(aggregate(filtered()));
     bindDashboard(dash, () => refreshDash());
   }, 200);
 }
 function download() {
-  const data = { lastRigStanding: 'lab-results', version: 1, savedAt: new Date().toISOString(), records: lab.records };
+  const data = { lastRigStanding: 'lab-results', version: 2, savedAt: new Date().toISOString(), records: lab.records };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   a.download = `last-rig-standing-balance-${new Date().toISOString().slice(0, 10)}-${lab.records.length}-games.json`;

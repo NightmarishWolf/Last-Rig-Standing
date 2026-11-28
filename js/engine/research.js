@@ -1,7 +1,7 @@
 // Research: research points (RP) each turn, the current project and queue, doctrines and unlocks.
 import { PLATFORMS } from '../data/bases.js';
 import { ADMIRALTY } from '../data/bases.js';
-import { ERA_COST, FUNDING, SAME, STARTING_TECHS, TECH, TECHS } from '../data/research.js';
+import { ERA_COST, TECH_COST, FUNDING, SAME, STARTING_TECHS, TECH, TECHS } from '../data/research.js';
 import { SHIPS, forFaction } from '../data/ships.js';
 import { factionOf } from '../data/factions.js';
 import { EXCLUSIVE_LEVEL } from '../data/commanders.js';
@@ -14,7 +14,7 @@ export const newResearch = () => ({
 });
 const R = (st, p) => (st.players[p].research ||= newResearch());
 
-export const techCost = id => ERA_COST[TECH[id].era];
+export const techCost = id => TECH_COST[id] ?? ERA_COST[TECH[id].era];
 // (a Free Tide tech that stands in for a Navy one counts as having it: see `same` in research.js)
 export const hasTech = (st, p, id) => { const d = R(st, p).done; return !!d[id] || !!SAME[id]?.some(o => d[o]); };
 const doneOrSame = (r, id) => !!r.done[id] || !!SAME[id]?.some(o => r.done[o]);

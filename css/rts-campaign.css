@@ -1,0 +1,28 @@
+/* The campaign in the real-time game: comms box, goals card, briefing and result cards */
+.comms { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: min(720px, calc(100% - 460px)); min-width: 420px; display: flex; gap: 12px; align-items: flex-start;
+  background: rgba(7,19,31,.94); border: 1px solid #2c4a66; border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.45); z-index: 4; }
+.cm-portrait { flex: 0 0 auto; border-radius: 9px; overflow: hidden; border: 2px solid #1f3a52; line-height: 0; }
+.cm-portrait.talking { border-color: #ffd666; }
+.cm-portrait svg { display: block; image-rendering: pixelated; }
+.cm-body { flex: 1; min-width: 0; }
+.cm-who { font-weight: 800; color: #ffd666; font-size: 13px; letter-spacing: .3px; margin-bottom: 3px; }
+.cm-text { font-size: 14.5px; line-height: 1.45; }
+.cm-text.orders { color: #dff3e8; }
+.cm-act { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.cm-act .key { font-size: 11px; opacity: .7; margin-left: 4px; border: 1px solid rgba(0,0,0,.3); border-radius: 4px; padding: 0 4px; }
+.rts-main .msgs { top: auto; bottom: 60px; }
+.goals { position: absolute; right: 10px; top: 10px; width: 250px; background: rgba(7,19,31,.92); border: 1px solid #2c4a66; border-radius: 10px; padding: 9px 11px; font-size: 13px; z-index: 3; }
+.gl-title { font-weight: 800; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 5px; }
+.gl-main { font-weight: 700; margin-bottom: 4px; }
+.gl-prog { color: #ffd666; font-weight: 600; margin-top: 2px; }
+.gl-time { margin: 4px 0 6px; }
+.gl-sec { color: #cfe1f3; } .gl-sec.failed { color: #f09595; text-decoration: line-through; }
+.gl-brief { margin-top: 8px; font-size: 12px; padding: 2px 8px; }
+.pulse-spot { animation: spotpulse 1s ease-in-out infinite; position: relative; }
+@keyframes spotpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,214,102,.0); } 50% { box-shadow: 0 0 0 4px rgba(255,214,102,.75); } }
+.over-card.brief { max-width: 1000px; width: calc(100% - 60px); text-align: left; max-height: calc(100vh - 60px); overflow: auto; }
+.over-card.brief .row, .over-card.result .row { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+.over-card.result { max-width: 640px; text-align: left; }
+.kicker { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+button.big, .btn.big { font-size: 15px; padding: 8px 16px; }
+@media (max-width: 1250px) { .comms { left: 10px; transform: none; width: calc(100% - 290px); min-width: 0; } }

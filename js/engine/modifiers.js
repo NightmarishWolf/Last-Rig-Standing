@@ -22,17 +22,19 @@ const PLAYER_DEFAULTS = () => ({
   // commander perks
   capHeal: 0, assaultHp: 0, assaultDefenders: 0, captureRepair: 0, captureBounty: 0, adminCapture: 0, airIgnoreAA: 0,
   raftSlots: 0, freeSkiffSurvey: 0, packInstant: 0, spillBig: 0, slickBurn: 0, slickChoke: 0,
-  plunderOilAll: 0, siphonMult: 1, offTideOil: 1, plunderStructs: 0, ghostHidden: 0,
+  plunderOilAll: 0, siphonMult: 1, offTideOil: 1, tideSpeed: 0, offTideSpeed: 0, plunderStructs: 0, ghostHidden: 0,
 });
 
 // Combine every researched tech's effects for one player, and their commander's perks
 // (cached until they finish another tech).
 const cache = new WeakMap();
+// what the cache is keyed on: how many techs are done, and the commander
+export const researchKey = (r, c) => Object.keys(r.done).length + (c ? `:${c.id}:${c.level}:${c.mastery || 0}` : '');
 function bonuses(st, p) {
   const r = st.players[p]?.research; // (no player: the neutral side, base stats)
   if (!r) return { ship: {}, weapon: {}, player: {} };
   const c = st.players[p].commander;
-  const n = Object.keys(r.done).length + (c ? `:${c.id}:${c.level}:${c.mastery || 0}` : '');
+  const n = r._key ?? researchKey(r, c); // (_key: the real-time game stamps it once a step, so this isn't worked out on every call)
   const hit = cache.get(r);
   if (hit && hit.n === n) return hit.b;
   const b = { ship: {}, weapon: {}, player: {} };

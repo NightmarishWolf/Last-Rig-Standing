@@ -11,13 +11,13 @@ export const FACTIONS = {
   navy: {
     name: 'Coalition Navy', short: 'Navy', icon: '⚓',
     text: 'A professional navy: tough, expensive ships that fight best along their supply lines.',
-    mechanic: 'Logistics: ships in supply (near your bases, ports, home waters or a Supply Ship) repair 1 HP a turn out of combat. Ships out of supply for 3 rounds or more are low on supplies: −1 damage.',
+    mechanic: 'Logistics: ships in supply (inside your base claims, or near a Supply Ship) repair about 7 HP a second once they haven\'t been hit for 5s. Ships out of supply for 36s or more are low on supplies: 15% less damage.',
     weakness: 'Slow and costly; weaker far from supply.',
   },
   tide: {
     name: 'Free Tide', short: 'Tide', icon: '🏴',
     text: 'Insurgents, smugglers and swarms: cheap boats in packs, a raft network that spreads from their bases, and plunder.',
-    mechanic: 'The Tide: a raft network spreads from your bases (and Leviathans). On it your ships get +1 move, pay half oil, heal 1 HP a turn, and new boats launch from any base. Small boats come in packs, sunk enemies near your ships leave plunder, and Boarding Skiffs capture burning ships.',
+    mechanic: 'The Tide: a raft network spreads from your bases (and Leviathans), 1 square every 18s up to 5. On it your ships sail faster (+0.4 speed) and heal about 7 HP a second. Boarding Skiffs capture badly damaged ships.',
     weakness: 'Fragile hulls, little long range; weak away from the Tide.',
   },
 };

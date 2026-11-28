@@ -67,7 +67,7 @@ export function usePower(G, team, id, x, y) {
     case 'beachlanding': {
       const b = t.target, old = b.team;
       for (const p of platsOf(G, b)) p.hp = 0; // (half-built platforms are wrecked in the fighting)
-      b.team = team; b.queue = []; b.upgrading = null; b.hp = Math.max(b.hp, b.max * 0.5);
+      b.team = team; b.queue = []; b.upgrading = null; b.noncombatant = false; b.hp = Math.max(b.hp, b.max * 0.5);
       note(G, old, 'Enemy marines captured one of your bases!'); note(G, team, 'The marines took the base: it\'s yours.');
       break;
     }
