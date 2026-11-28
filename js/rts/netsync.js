@@ -281,6 +281,7 @@ export function execCommand(G, team, c) {
       case 'cancel': { const y = own(c.yard); if (!y || !Number.isInteger(c.i)) return bad(); cancelQueue(G, y.id, c.i); return { ok: true }; }
       case 'upgrade': { const b = own(c.base); if (!b) return bad(); return upgradeBase(G, b.id); }
       case 'fix': { const b = own(c.base); if (!b) return bad(); return fixBlowout(G, b.id); }
+      case 'automin': { const p = num(c.p, 0, 1000); if (p == null) return bad(); G.players[team].autoMin = p; return { ok: true }; }
       case 'autosell': { const f = c.f == null ? null : num(c.f, 0, 1); if (c.f != null && f == null) return bad(); G.players[team].autoKeep = f; return { ok: true }; }
       case 'sell': { const n = num(c.n, 0, 1e6); if (!n) return bad(); const got = sellOil(G, team, Math.floor(n)); return { ok: got > 0, got }; }
       case 'ability': { const e = own(c.src); if (!e || typeof c.id !== 'string') return bad(); return useAbility(G, e.id, c.id, X(c.x) ?? e.x, Y(c.y) ?? e.y); }

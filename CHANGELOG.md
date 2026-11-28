@@ -706,3 +706,24 @@ Lab runs of 24 games, Normal computers, small maps. Each matchup is Navy vs Free
   - The lab games (whole matches) weren't affected.
   - Patrol Boats and Corvettes beat an equal value of Skiffs both before and after this change.
   - Gunboats beat an equal value of Patrol Boats or Destroyers every time.
+
+## 52. Ships sail through platforms
+
+- **Platforms and wellheads no longer block ships:** ships sail straight through and over them, so nothing gets boxed in by its own (or anyone's) platforms. Only rigs (bases and the Admiralty) still push ships aside. Routes never went round platforms anyway; now the ships don't bump into them either.
+
+## 53. No warning before a computer player's attack
+
+- Removed the "<name>'s fleet is moving on your Admiralty/base!" message that every computer attack wave sent to its target. Attacks are a surprise until you see them: the only warning left is "Under fire", and only for attackers in sight or on radar.
+
+## 54. A real oil market
+
+- **The oil price moves on its own every 10 s, up or down**, instead of dropping as you sell and creeping back. Each move keeps some of the last one's direction (so the price runs in trends), adds a random jolt, and is pulled a little back towards $15. It stays between $6 and $30; over a long game it averages about $15.70.
+  - **Selling no longer moves the price.** Every barrel sells at the current price.
+  - Oil shocks (the event) still make it jump or crash, and the market pulls it back from there.
+  - The numbers are `MARKET` in `js/data/economy.js`.
+- **The top bar** shows a line of the last few minutes' prices (green if up over that time, red if down), and ▲/▼ for the last move. Hover it for when the next move comes.
+- **Auto-sell's minimum price:** once Auto is on, a second button next to it sets the lowest price it will sell at. It cycles through any price, $10, 12, 14, 15, 16, 18, 20, 22 and 25; click for higher, right-click for lower. Works online too.
+- **Research:**
+  - Free Market: oil sells for 20% more (was 15% and a slower price drop).
+  - Futures Markets: now shows the market's next move 10 s before it happens (→▲ / →▼ next to the price). The old effect, a slower price drop, no longer meant anything.
+- **The computer** sells into a good market (the price at $15 or more, with its tanks 40% full) and holds in a poor one, unless its tanks are nearly full or it's broke.

@@ -3,7 +3,7 @@
 // their home deposit, two workers and two warships.
 import { newMap } from '../engine/mapgen.js';
 import { clearance } from './map.js';
-import { addUnit, addBase, TEAM_COLORS } from './sim.js';
+import { addUnit, addBase, TEAM_COLORS, newMarket } from './sim.js';
 import { START_MONEY, START_OIL, MARKET, RESERVES_K, AI_BONUS } from './data.js';
 import { newResearch } from './tech.js';
 import { eventsSetup } from './events.js';
@@ -24,7 +24,7 @@ export function newMatch(cfg) {
   m.clr = clearance(m);
   const G = {
     cfg: { ...cfg, seed }, gameId: `${seed}-${Date.now().toString(36)}`, m, t: 0, paused: false, speed: 1, nextId: 1, over: false, winner: null,
-    market: { price: MARKET.basePrice },
+    market: newMarket(),
     players: Array.from({ length: n }, (_, i) => {
       const c = cfg.players?.[i] || {}, side = c.faction || 'navy';
       return { id: i, name: c.name || `Player ${i + 1}`, side, color: TEAM_COLORS[i], ai: c.seat === 'ai', human: c.seat !== 'ai', difficulty: c.difficulty || 'normal',
@@ -57,7 +57,7 @@ function scenarioMatch(cfg) {
   m.clr = clearance(m);
   const G = {
     cfg: { ...cfg, seed }, gameId: `${seed}-${Date.now().toString(36)}`, m, t: 0, paused: false, speed: 1, nextId: 1, over: false, winner: null,
-    market: { price: MARKET.basePrice },
+    market: newMarket(),
     players: cfg.players.map((c, i) => ({ id: i, name: c.name || `Player ${i + 1}`, side: c.faction || 'navy', color: c.color || TEAM_COLORS[i], ai: c.seat === 'ai', human: c.seat === 'human',
       difficulty: c.difficulty || 'normal', personality: c.personality || 'balanced', cmd: c.cmd || null, research: newResearch(), money: c.money ?? START_MONEY, oil: c.oil ?? START_OIL, home: null, allies: c.allies || [] })),
     units: [], structs: [], shots: [], fx: [], msgs: [], reveals: [], slicks: [], storms: [], fog: [], fields: [], ev: eventsSetup(cfg.events),

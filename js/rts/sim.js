@@ -236,11 +236,32 @@ export function upgradeBase(G, baseId) {
 export const upgradeCost = (G, b) => BASE_LEVELS[b.level + 1] ? Math.round(BASE_LEVELS[b.level + 1].cost * ps(G, b.team, 'baseCostMult')) : 0;
 export function sellOil(G, team, n, { mult = 1, fixed = false } = {}) {
   const P = G.players[team]; n = Math.min(Math.floor(P.oil), n); if (n <= 0) return 0;
-  let got = 0; const k = (1 + sellBonus(G, team)) * ps(G, team, 'sellMult') * mult, drop = MARKET.dropShare * ps(G, team, 'priceDropMult');
-  for (let i = 0; i < n; i++) { got += G.market.price * k; if (!fixed) G.market.price -= (G.market.price - MARKET.minPrice) * drop; }
+  // (every barrel at today's price: selling doesn't move the market)
+  const got = n * G.market.price * (1 + sellBonus(G, team)) * ps(G, team, 'sellMult') * mult;
   P.oil -= n; P.money += got; P.sold = (P.sold || 0) + got;
   return got;
 }
+// ---------- the oil market ----------
+// every MARKET.every seconds the price makes the move worked out last time (so Futures Markets can show it
+// coming), then the next move is worked out: some of the trend, a random jolt, a pull back to normal
+const gauss = () => { let s = 0; for (let i = 0; i < 6; i++) s += Math.random(); return (s - 3) / Math.sqrt(0.5); };
+export function newMarket() {
+  const M = { price: MARKET.basePrice, trend: 0, next: 0, at: MARKET.every, hist: [MARKET.basePrice] };
+  planMove(M); return M;
+}
+function planMove(M) {
+  M.trend = M.trend * MARKET.momentum + gauss() * MARKET.swing;
+  M.next = M.trend + MARKET.pull * (MARKET.basePrice - M.price) / M.price;
+}
+export function marketStep(G) {
+  const M = G.market;
+  if (M.at == null) { Object.assign(M, { trend: 0, at: G.t + MARKET.every, hist: [M.price] }); planMove(M); } // (an older save)
+  if (G.t < M.at) return;
+  M.price = Math.max(MARKET.minPrice, Math.min(MARKET.maxPrice, M.price * (1 + M.next)));
+  M.hist.push(Math.round(M.price * 100) / 100); if (M.hist.length > 30) M.hist.shift();
+  M.at += MARKET.every; planMove(M);
+}
+
 // Satellite Reconnaissance: the Admiralty reveals a 7×7 area anywhere on the map, every 24 s
 export const SATELLITE = { id: 'satellite', name: 'Satellite pass', kind: 'scan', range: 1e4, size: 7, cooldown: 4 * TURN, money: 0, needs: 'satellites' };
 // an ability: a scan (reveal an area), a long-range strike, or a platform's strike / recon
@@ -286,14 +307,14 @@ export function step(G, dt) {
   G.index = new Map([...G.units, ...G.structs].map(e => [e.id, e]));
   buildGrid(G);
   // the market recovers; oil flows; upkeep is paid; research
-  G.market.price += (MARKET.basePrice - G.market.price) * (MARKET.recoverShare / TURN) * dt;
+  marketStep(G);
   for (const P of players(G)) {
     if (P.out) continue;
     const r = rates(G, P.id), cap = oilCapOf(G, P.id);
     P.oil = Math.min(cap, P.oil + r.oil * dt); P.money += (HQ_INCOME * basesOf(G, P.id).filter(b => b.capital && b.built >= 1).length - r.upkeep) * dt;
     for (const s of G.structs) if (s.team === P.id && (s.type === 'base' || s.type === 'wellhead')) drain(G, s, dt);
     // Automated Trading: every 6 s, oil above the share of storage you keep is sold
-    if (P.autoKeep != null && P.research?.done?.auto_trading && Math.floor(G.t / TURN) !== Math.floor((G.t - dt) / TURN)) {
+    if (P.autoKeep != null && P.research?.done?.auto_trading && Math.floor(G.t / TURN) !== Math.floor((G.t - dt) / TURN) && sellPrice(G, P.id) >= (P.autoMin || 0)) {
       const n = Math.floor(P.oil - P.autoKeep * cap); if (n > 0) sellOil(G, P.id, n);
     }
   }
@@ -609,6 +630,7 @@ function separate(G) {
         const push = (min - d) / 2, nx = dx / d, ny = dy / d;
         nudge(G, a, -nx * push, -ny * push); nudge(G, b, nx * push, ny * push);
       } else {
+        if (b.type !== 'base') continue; // (platforms and wellheads don't block: ships sail through them; only rigs do)
         const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy), min = ra + radiusOf(b) * 0.8;
         if (d < min && d > 0) nudge(G, a, dx / d * (min - d), dy / d * (min - d));
       }

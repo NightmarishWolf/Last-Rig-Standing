@@ -14,7 +14,7 @@ import { TURN, HP_K } from './data.js';
 const STAT_NAMES = { move: 'speed', hp: 'HP', sight: 'sight', armor: 'armor', oil: 'oil cost', cost: 'cost', build: 'build time', sonar: 'sonar', jam: 'jamming', upkeepMult: 'upkeep' };
 // (what each player-wide research effect does in the real-time game; "—" = not in the real-time game yet)
 const PLAYER_TEXT = {
-  oilCap: v => `+${v * 3} oil storage`, sellMult: v => `oil sells for ${Math.round((v - 1) * 100)}% more`, priceDropMult: v => `selling drops the price ${Math.round((1 - v) * 100)}% slower`,
+  oilCap: v => `+${v * 3} oil storage`, sellMult: v => `oil sells for ${Math.round((v - 1) * 100)}% more`, priceDropMult: v => `selling drops the price ${Math.round((1 - v) * 100)}% slower`, forecast: () => 'the market shows its next move 10s early',
   upkeepMult: v => `${Math.round((1 - v) * 100)}% less ship upkeep`, surveyRadius: v => `workers see +${v} further`, rigRate: v => `every rig pumps +${(v * 2 / TURN).toFixed(2)}/s`,
   reservesMult: v => `new rigs tap ${Math.round((v - 1) * 100)}% more oil`, 
   claimRadius: v => `bigger base claims (+${v} radius)`, slots: v => `+${v} platform slot${v > 1 ? 's' : ''} per base`,
@@ -57,7 +57,7 @@ const PLATFORM_ICON = { lab: '🔬', pump: '⛽', gun: '🔫', radar: '📡', dr
   airbase: '🛩️', missile: '🚀', fusion: '⚛️', quarters: '🏠', wellhead: '🛢️', storage: '🛢️' };
 const SHIP_STAT_ICON = { move: '⚡', hp: '❤️', armor: '🛡️', sight: '👁️', oil: '⛽', cost: '💲', build: '⏱️', sonar: '🔊', jam: '📻' };
 const WEAPON_STAT_ICON = { dmg: '💥', range: '🎯', shots: '🔁' };
-const PLAYER_ICON = { oilCap: '🛢️', sellMult: '💰', priceDropMult: '📈', upkeepMult: '💵', surveyRadius: '🔍', rigRate: '⛽', reservesMult: '🛢️',
+const PLAYER_ICON = { oilCap: '🛢️', sellMult: '💰', priceDropMult: '📈', forecast: '🔮', upkeepMult: '💵', surveyRadius: '🔍', rigRate: '⛽', reservesMult: '🛢️',
   portRange: '⚓', claimRadius: '📐', slots: '🧩', platformCostMult: '💲', platformHpMult: '🧱', platformUpkeepMult: '💵', baseCostMult: '🏗️',
   rp: '🧪', heal: '➕', baseSight: '👁️', stealth: '🌫️', flashExact: '🔦', platformRange: '🎯', platformRepair: '🔧', deepLayers: '⛏️', pumpBonus: '⛽' };
 export function techIcon(t) {

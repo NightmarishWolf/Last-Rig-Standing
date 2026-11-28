@@ -5,7 +5,7 @@
 // fleet is big enough (each wave bigger). Difficulty sets how often it thinks and how big a wave it waits for.
 // Research: it works down a plan for its faction (supply and bases first, then its warships, then the rest
 // of the tree), builds a Research Lab or two, funds research when it's rich, and uses its commander's powers.
-import { UNITS, PLATS, ROSTER, SUPPORT, BASE_LEVELS } from './data.js';
+import { UNITS, PLATS, ROSTER, SUPPORT, BASE_LEVELS, MARKET } from './data.js';
 import { order, orderBuild, queueUnit, supplyOf, canPlace, sellOil, oilCapOf, basesOf, foundingCost, upgradeBase, yardsOf, platsOf, usedSlots, slotsOf, useAbility, enemyOf, seen, setGoal, inClaim } from './sim.js';
 import { clrAt } from './map.js';
 import { BOARDING } from '../data/factions.js';
@@ -46,7 +46,9 @@ export function aiStep(G, team, dt) {
   research(G, team, P); aiPowers(G, team);
   for (const b of bases) if (b.blowUntil > G.t && P.money > 400) fixBlowout(G, b.id);
   // oil: sell before it spills, or when money's short
-  if (P.oil > cap * 0.7 || (P.money < 200 && P.oil > 8)) sellOil(G, team, Math.ceil(P.oil * 0.5));
+  // (sells into a good market, holds in a poor one unless the tanks are nearly full or it's broke)
+  const good = G.market.price >= MARKET.basePrice;
+  if (P.oil > cap * 0.9 || (good && P.oil > cap * 0.4) || (P.money < 200 && P.oil > 8)) sellOil(G, team, Math.ceil(P.oil * (good ? 0.7 : 0.5)));
   const busy = w => w.order.type === 'build';
   const freeWorker = () => workers.find(w => !busy(w));
   const tryBuild = (what, b) => {
@@ -110,7 +112,7 @@ export function aiStep(G, team, dt) {
     const foes = G.structs.filter(s => s.team !== team && s.type === 'base' && !G.players[s.team].out && !P.allies.includes(s.team))
       .sort((a, b) => Math.hypot(a.x - hq.x, a.y - hq.y) - Math.hypot(b.x - hq.x, b.y - hq.y));
     const t = foes.find(s => !s.capital) || foes[0];
-    if (t) { order(G, army.map(u => u.id), { type: 'amove', x: t.x, y: t.y }); A.wave++; G.msgs.push({ team: t.team, text: `${P.name}'s fleet is moving on your ${t.capital ? 'Admiralty' : 'base'}!`, t: G.t }); }
+    if (t) { order(G, army.map(u => u.id), { type: 'amove', x: t.x, y: t.y }); A.wave++; } // (no warning to the target: an attack is a surprise until you see it coming)
   }
   // stragglers left idle far from home after a wave push on to the nearest enemy base
   if (A.wave) {

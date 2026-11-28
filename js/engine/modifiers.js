@@ -22,7 +22,7 @@ const PLAYER_DEFAULTS = () => ({
   // commander perks
   capHeal: 0, assaultHp: 0, assaultDefenders: 0, captureRepair: 0, captureBounty: 0, adminCapture: 0, airIgnoreAA: 0,
   raftSlots: 0, freeSkiffSurvey: 0, packInstant: 0, spillBig: 0, slickBurn: 0, slickChoke: 0,
-  plunderOilAll: 0, siphonMult: 1, offTideOil: 1, tideSpeed: 0, offTideSpeed: 0, plunderStructs: 0, ghostHidden: 0,
+  plunderOilAll: 0, siphonMult: 1, offTideOil: 1, tideSpeed: 0, offTideSpeed: 0, forecast: 0, plunderStructs: 0, ghostHidden: 0,
 });
 
 // Combine every researched tech's effects for one player, and their commander's perks

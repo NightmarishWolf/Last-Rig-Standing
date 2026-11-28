@@ -10,7 +10,7 @@ export const HELP_HTML = `
     <p><b>Tab</b> research (the tech tree) · <b>N</b>, <b>M</b> your commander's two powers</p>
     <p><b>Ctrl+1–9</b> make a group, <b>1–9</b> select it (twice: jump to it) · <b>Home</b> your Admiralty</p>
     <p><b>Space</b> pause (orders still work) · <b>Esc</b> cancel / menu · <b>wheel</b> zoom · <b>arrows</b>, screen edges or <b>middle-drag</b> scroll · minimap: click to look, right-click to send ships</p>
-    <p><b>Oil:</b> rigs pump it into storage; sell it on the market for money (each barrel sold knocks the price down; it recovers). Ships cost money and oil; ships and platforms cost upkeep.</p>
+    <p><b>Oil:</b> rigs pump it into storage; sell it on the market for money (the price moves every 10s, sometimes up, sometimes down: sell high). Ships cost money and oil; ships and platforms cost upkeep.</p>
     <p><b>Supply:</b> every ship costs supply. Your cap is 10 from the Admiralty, +5 per Crew Quarters, up to 100.</p>
     <p><b>Research:</b> points come in every second (the Admiralty, Research Labs, and funding you pay for). Techs unlock ships, platforms and base levels, and make everything better. Crew Quarters, bigger claims and most warships need research first.</p>
     <p><b>Winning:</b> destroy every enemy base, or finish a Deep-Sea Fusion Plant.</p>

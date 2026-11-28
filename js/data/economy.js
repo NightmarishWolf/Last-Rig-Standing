@@ -37,15 +37,19 @@ export const DEPOSITS = {
 // each holding this share of the deposit's original oil (one layer per Deeper Wells / Ultra-Deep / Abyssal tech).
 export const DEEP_LAYERS = [0.4, 0.4, 0.5];
 
+// The oil market (real time): the price moves on its own every `every` seconds, sometimes up and sometimes
+// down. Each move keeps some of the last one's direction (`momentum`, so it runs in trends), adds a random
+// jolt (`swing`, a share of the price), and is pulled a little back towards `basePrice` (`pull`) so it never
+// wanders off for good. It stays between minPrice and maxPrice. Selling doesn't move it.
 export const MARKET = {
-  basePrice: 15,   // $ per oil when the market is calm
-  minPrice: 4,
-  // The price moves on a curve, not a straight line:
-  // every unit sold takes this share of the gap between the price and minPrice, so selling crashes the
-  // price fast at first and then more and more slowly as it nears the floor...
-  dropShare: 0.02,
-  // ...and each round the price climbs back this share of the gap to basePrice, so it recovers quickly
-  // after a crash and more and more slowly as it nears normal.
+  basePrice: 15,   // $ per oil on average
+  minPrice: 6,
+  maxPrice: 30,
+  every: 10,       // seconds between moves
+  swing: 0.07,
+  momentum: 0.55,
+  pull: 0.12,
+  dropShare: 0.02, // (the turn-based game's: selling knocked the price down; not used in real time)
   recoverShare: 0.3,
 };
 

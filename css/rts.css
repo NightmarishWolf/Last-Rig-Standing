@@ -97,3 +97,5 @@ body.net-client #pause, body.net-client [data-speed], body.online #m-restart { d
 .m-saveform.hidden { display: none; }
 .m-saveform input { flex: 1; background: #0b1a28; color: var(--text); border: 1px solid #2a4258; border-radius: 6px; padding: 6px 8px; }
 body.online #m-save { display: none; }
+/* the oil market's last few minutes */
+.market .spark { vertical-align: middle; margin-right: 2px; opacity: .9; }

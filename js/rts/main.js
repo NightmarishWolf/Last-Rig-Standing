@@ -109,6 +109,15 @@ const doUpgrade = base => cmd({ k: 'upgrade', base }, () => upgradeBase(G, base)
 const doFix = base => cmd({ k: 'fix', base }, () => fixBlowout(G, base));
 const doSell = n => cmd({ k: 'sell', n }, () => sellOil(G, V.me, n));
 const AUTO_KEEP = [null, 0.75, 0.5, 0.25, 0];
+const AUTO_MIN = [0, 10, 12, 14, 15, 16, 18, 20, 22, 25]; // (auto-sell's lowest price, $/bbl; 0: any)
+// the market's last few minutes as a tiny line
+function spark(h = []) {
+  if (h.length < 2) return '';
+  const W = 46, H = 14, lo = Math.min(...h), hi = Math.max(...h), k = hi - lo || 1;
+  const pts = h.map((v, i) => `${(i / (h.length - 1) * W).toFixed(1)},${(H - 1 - (v - lo) / k * (H - 2)).toFixed(1)}`).join(' ');
+  const up = h.at(-1) >= h[0];
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><polyline points="${pts}" fill="none" stroke="${up ? '#7fd17a' : '#ff8a7a'}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+}
 const packN = t => UNITS[t].pack > 1 ? UNITS[t].pack + ps(G, V.me, 'packBonus') : 1; // (a Skiff Pack: boats per order)
 const autoLabel = f => f == null ? 'Auto: off' : `Auto: keep ${Math.round(f * 100)}%`;
 const doAbility = (src, id, x, y) => cmd({ k: 'ability', src, id, x, y }, () => useAbility(G, src, id, x, y));
@@ -391,6 +400,7 @@ mini.addEventListener('contextmenu', e => {
   const us = myUnits(); if (us.length) doOrder(us.map(u => u.id), { type: 'move', x: p.x, y: p.y }); else doRally(myYards(), p);
 });
 // oil sales
+$('#res').addEventListener('contextmenu', e => { if (e.target.closest('[data-automin]')) e.preventDefault(); });
 $('#res').addEventListener('pointerdown', e => {
   if (e.target.closest('[data-research]')) { researchOpen() ? closeResearch() : openResearch({ G, team: V.me, say, net: researchNet }); return; }
   const a = e.target.closest('[data-autosell]');
@@ -398,6 +408,12 @@ $('#res').addEventListener('pointerdown', e => {
     const P = G.players[V.me], f = AUTO_KEEP[(AUTO_KEEP.indexOf(P.autoKeep ?? null) + 1) % AUTO_KEEP.length];
     cmd({ k: 'autosell', f }, () => { P.autoKeep = f; return { ok: true }; });
     say(f == null ? 'Auto-sell off.' : `Auto-sell: every 6s, oil above ${Math.round(f * 100)}% of your storage is sold.`); hud(true); return;
+  }
+  const mn = e.target.closest('[data-automin]');
+  if (mn && !V.all) {
+    const P = G.players[V.me], i = AUTO_MIN.indexOf(P.autoMin || 0), f = AUTO_MIN[(i + (e.button === 2 ? AUTO_MIN.length - 1 : 1)) % AUTO_MIN.length];
+    cmd({ k: 'automin', p: f }, () => { P.autoMin = f; return { ok: true }; });
+    say(f ? `Auto-sell only while oil sells for $${f}/bbl or more.` : 'Auto-sell at any price.'); hud(true); return;
   }
   const b = e.target.closest('[data-sell]'); if (!b || V.all) return;
   const P = G.players[V.me], n = b.dataset.sell === 'all' ? Math.floor(P.oil) : +b.dataset.sell;
@@ -482,12 +498,13 @@ function hud(force) {
   const now = performance.now(); if (!force && now - hudT < 150) return; hudT = now;
   const P = G.players[V.me], sup = supplyOf(G, V.me), r = rates(G, V.me), cap = oilCapOf(G, V.me);
   const income = HQ_INCOME * basesOf(G, V.me).filter(b => b.capital && b.built >= 1).length - r.upkeep, price = sellPrice(G, V.me);
-  const mm = Math.floor(G.t / 60), ss = Math.floor(G.t % 60), trend = G.market.price < MARKET.basePrice * 0.97 ? '<span class="bad">▼</span>' : '<span class="good">●</span>';
+  const mm = Math.floor(G.t / 60), ss = Math.floor(G.t % 60), M = G.market, last = M.hist?.length > 1 ? M.hist[M.hist.length - 2] : M.price, trend = M.price > last + 0.01 ? '<span class="good">▲</span>' : M.price < last - 0.01 ? '<span class="bad">▼</span>' : '<span class="muted">●</span>';
+  const tick = Math.max(0, Math.ceil((M.at ?? 0) - G.t)), fc = !V.all && ps(G, V.me, 'forecast') && M.next != null ? (M.next > 0.005 ? '<span class="good" title="Futures Markets: the next move">→▲</span>' : M.next < -0.005 ? '<span class="bad" title="Futures Markets: the next move">→▼</span>' : '<span class="muted">→●</span>') : '';
   const res = V.all ? `<span class="muted">Spectating</span> ${players(G).map(Q => `<span style="color:${Q.color}">${esc(Q.name)}${Q.out ? ' ✖' : ''}</span>`).join(' ')} <span class="muted">${mm}:${String(ss).padStart(2, '0')}</span>`
     : `<span class="money ${P.money < 0 ? 'bad' : ''}" title="Money. Net income per second: Admiralty +$${HQ_INCOME}, minus upkeep on ships and platforms">${money(P.money)} <small class="${income < 0 ? 'bad' : 'muted'}">${income >= 0 ? '+' : '−'}${Math.abs(income).toFixed(1)}/s</small></span>
     <span class="oil ${P.oil >= cap - 1 ? 'bad' : ''}" title="Oil in storage / capacity (Storage Tanks add more). Oil past the cap spills.">🛢 ${Math.floor(P.oil)}<small>/${cap}</small> <small class="muted">+${r.oil.toFixed(1)}/s</small></span>
-    <span class="market ${hidden(G, 'market') ? 'hidden' : ''}" title="What a barrel sells for now${price !== G.market.price ? ' (with your refinery and research bonuses)' : ''}. Every barrel you sell knocks it down a little; it recovers over time.">${trend} $${price.toFixed(1)}/bbl
-      <button data-sell="10">Sell 10</button><button data-sell="50">50</button><button data-sell="all">All</button>${P.research?.done?.auto_trading ? `<button data-autosell title="Automated Trading: click to choose how much oil to keep; the rest is sold every 6s">${autoLabel(P.autoKeep)}</button>` : ''}</span>
+    <span class="market ${hidden(G, 'market') ? 'hidden' : ''}" title="The oil market: what a barrel sells for now${price !== G.market.price ? ' (with your refinery and research bonuses)' : ''}. The price moves every ${MARKET.every}s, up or down (next move in ${tick}s); selling doesn't move it. The line shows the last ${((M.hist?.length || 1) - 1) * MARKET.every / 60 | 0} minutes.">${spark(M.hist)} ${trend} $${price.toFixed(1)}/bbl ${fc}
+      <button data-sell="10">Sell 10</button><button data-sell="50">50</button><button data-sell="all">All</button>${P.research?.done?.auto_trading ? `<button data-autosell title="Automated Trading: click to choose how much oil to keep; the rest is sold every 6s">${autoLabel(P.autoKeep)}</button>${P.autoKeep != null ? `<button data-automin title="Auto-sell only while the price is at least this much (click: higher, right-click: lower)">${P.autoMin ? `at $${P.autoMin}+` : 'any price'}</button>` : ''}` : ''}</span>
     <span class="supply ${sup.used >= sup.cap ? 'bad' : ''}" title="Supply used / cap: ${SUPPLY.hq} from the Admiralty, +${SUPPLY.quarters} per Crew Quarters, up to ${SUPPLY.max}">⚓ ${sup.used}/${sup.cap}</span>
     ${hidden(G, 'research') ? '' : researchChip(P)}
     <span class="muted">${mm}:${String(ss).padStart(2, '0')}</span>`;

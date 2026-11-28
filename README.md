@@ -16,7 +16,7 @@ Pause any time with **Space**; you can still give orders while paused. The menu'
 the controls and rules (the same text as the in-game help).
 
 - **Oil and money.** Workers (Survey Ships, Prospectors) found rigs on oil deposits; rigs pump oil into storage;
-  you sell it on a shared market (each barrel sold knocks the price down; it recovers). Ships cost money and oil,
+  you sell it on a shared market (the price moves every 10 s, up or down, so sell high). Ships cost money and oil,
   ships and platforms cost upkeep, and supply (Crew Quarters) caps your fleet.
 - **Bases.** Each rig claims the water round it for platforms (Wellheads, Storage, Crew Quarters, Gun Platforms,
   Radar, Pumps, Refineries, Labs, Dry Docks, AA, Helipads, Missile and Cruise Batteries, Airbases, the Fusion
